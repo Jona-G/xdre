@@ -219,11 +219,16 @@ void HeaderDialog::OnApply(wxCommandEvent& event) {
 void HeaderDialog::OnComplevelChoice(wxCommandEvent& event) {
     if (complevelChoice->GetSelection() <= 17)
         options[0] = complevelChoice->GetSelection();
-    else if (complevelChoice->GetSelection() == 18) // No complevel 18, 19 or 20
+    else if (complevelChoice->GetSelection() == 18) 
         options[0] = 21;
 
-    // Changes applied now immediately change the game screen AND the information in the XDRE screen
+    // Apply changes to engine
     xdre::changeOptions(options);
+
+    // RE-FETCH to sync UI text fields with the engine's new physics defaults!
+    xdre::getOptions(options);
+    compatFlagsInput->ChangeValue(wxString::FromCDouble(options[26], 0));
+
     MainWindow* XDREWindow = dynamic_cast<MainWindow*>(GetParent());
     XDREWindow->MainWindow::RS();
 }

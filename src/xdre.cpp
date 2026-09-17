@@ -132,6 +132,7 @@ extern "C" {
     void HU_Start(void);
     void I_FinishUpdate(void);
     void G_WriteDemoFooter(FILE *file);
+    void x_setPlayers(int console, int mask);
 
     ticcmd_t netcmds[4];
 
@@ -275,8 +276,7 @@ bool loadReplay(unsigned char const* demo_p, std::size_t size) {
         opts[9] += header[6] << 3; 
     }
 
-    // Use the internal C function to apply options WITHOUT triggering a double-tick!
-    x_changeOptions(opts);
+    x_setPlayers(opts[8], opts[9]);
 
     x_clearMapSavepoints();
     x_clearUserSavepoint();
@@ -473,7 +473,9 @@ void goBack(int numTics) {
         gamestate = GS_LEVEL;
 
         for (int p = 0; p < 4; ++p) {
-            std::advance(nextTic[p], gametic - oldTic);
+            nextTic[p] = std::begin(tics[p]);
+            int safeAdvance = std::min((int)tics[p].size(), gametic);
+            std::advance(nextTic[p], safeAdvance);
         }
         goForward(destTic - gametic);
     } else {
@@ -484,7 +486,8 @@ void goBack(int numTics) {
         gameaction = ga_nothing;
         gamestate = GS_LEVEL;
 
-		int saved_comp = compatibility_level;
+	int saved_comp = compatibility_level;
+	int saved_display = displayplayer;
         G_ReadDemoHeader(header, headerSize);
         compatibility_level = saved_comp;
 
@@ -495,6 +498,7 @@ void goBack(int numTics) {
 	int opts[28];
         xdre::getOptions(opts);
         G_InitNew(opts[1] - 1, opts[2], opts[3], 0);
+	displayplayer = saved_display;
 	wipegamestate = gamestate;
 
         ST_Start();
@@ -549,7 +553,11 @@ bool bruteForceTics(std::vector<BruteTic>::const_iterator brute_it,
         }
         int oldTic = gametic;
         if (!x_loadSavepoint(gametic + 1)) {
-            std::advance(nextTic[displayplayer], gametic - oldTic);
+            // Safely recalculate the iterator position
+            nextTic[displayplayer] = std::begin(tics[displayplayer]);
+            int safeAdvance = std::min((int)tics[displayplayer].size(), gametic);
+            std::advance(nextTic[displayplayer], safeAdvance);
+        
             bruteForward(gameticOnEnter - gametic);
         } else {
             gametic = 0;
@@ -994,6 +1002,7 @@ void xdre::hardReset() {
     
     gametic = 0;
     int saved_comp = compatibility_level;
+    int saved_display = displayplayer;
     G_ReadDemoHeader(header, headerSize);
     compatibility_level = saved_comp;
 
@@ -1004,6 +1013,8 @@ void xdre::hardReset() {
     int opts[28];
     xdre::getOptions(opts);
     G_InitNew(opts[1] - 1, opts[2], opts[3], 0);
+
+    displayplayer = saved_display;
     wipegamestate = gamestate;
     ST_Start();
     HU_Start();
@@ -1072,7 +1083,41 @@ void xdre::changeWeapon(char wpn) {
 }
 
 void xdre::getOptions(int options[]) {
-    x_getOptions(options);
+    x_getOptions(options); // Fetch dynamic engine globals (friction, rng, etc.)
+    
+    if (!header) return;
+
+    // Override the volatile variables with the strict starting conditions from the demo header!
+    if (header[0] >= 200) { // MBF/Boom format
+        options[1] = header[8] + 1; 
+        options[2] = header[9];     
+        options[3] = header[10];    
+        options[8] = header[11];    
+        options[9] = 0;             
+        options[9] += header[12] << 0;
+        options[9] += header[13] << 1;
+        options[9] += header[14] << 2;
+        options[9] += header[15] << 3;
+    } else if (header[0] == 109 || header[0] == 111 || header[0] == 106 || header[0] == 110) { // 13-byte format
+        options[1] = header[1] + 1;
+        options[2] = header[2];
+        options[3] = header[3];
+        options[8] = header[8];     
+        options[9] = 0;             
+        options[9] += header[9] << 0;
+        options[9] += header[10] << 1;
+        options[9] += header[11] << 2;
+        options[9] += header[12] << 3;
+    } else { // 7-byte Native Heretic format
+        options[1] = header[0] + 1;   
+        options[2] = header[1];       
+        options[3] = header[2];       
+        options[8] = 0;               
+        options[9] = 1;               
+        options[9] += header[4] << 1; 
+        options[9] += header[5] << 2; 
+        options[9] += header[6] << 3; 
+    }
 }
 
 void xdre::changeOptions(int options[]) {
@@ -1530,7 +1575,7 @@ xdre::GlideSolution xdre::findLeastMomentumEscape(
 }
 
 bool xdre::isLevelActive() {
-    return gamestate == GS_LEVEL;
+    return (gamestate == GS_LEVEL || gamestate == GS_INTERMISSION || gamestate == GS_FINALE);
 }
 
 void xdre::changeArti(char arti) {

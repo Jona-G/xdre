@@ -388,6 +388,8 @@ void x_changeOptions(int options[]) {
     int lastplayer;
     int playercount = 0;
 
+    int old_displayplayer = displayplayer;
+
     compatibility_level = options[0];
     gameskill     = options[1] - 1;
     gameepisode   = options[2];
@@ -396,7 +398,7 @@ void x_changeOptions(int options[]) {
     respawnparm   = options[5];
     fastparm      = options[6];
     nomonsters    = options[7];
-    displayplayer = consoleplayer = options[8];
+    consoleplayer = options[8];
 
     for (int i = 0; i < 4; i++) {
         players[i] = options[9] & (1 << i);
@@ -408,10 +410,12 @@ void x_changeOptions(int options[]) {
     }
     netgame = (playercount > 1 || deathmatch);
 
-    //avoid segfaults
-    for (int i = 0; i < 4; i++) {
-        if (!players[i] && consoleplayer == i)
-            displayplayer = consoleplayer = lastplayer;
+    if (players[old_displayplayer]) {
+        displayplayer = old_displayplayer; // Keep user's chosen perspective
+    } else if (players[consoleplayer]) {
+        displayplayer = consoleplayer;     // Fallback to recording console
+    } else {
+        displayplayer = consoleplayer = lastplayer; // Absolute fallback
     }
 
     monsters_remember     = options[10];
@@ -745,7 +749,9 @@ int x_loadSavepoint(int dest) {
 
     save_p += (G_ReadOptions(save_p) - save_p);
 
+    int saved_display = displayplayer;
     G_InitNew(gameskill, gameepisode, gamemap, 0);
+    displayplayer = saved_display;
     wipegamestate = gamestate;
 
     memcpy(&leveltime, save_p, sizeof leveltime);
@@ -929,14 +935,15 @@ extern void G_DoTeleportNewMap(void);
 extern void WI_Ticker(void);
 extern void F_Ticker(void);
 
-void x_Ticker(void) {
-    // Suppress screen wipe animations to keep the simulation responsive
-    wipegamestate = gamestate;
+extern int demoplayback;
 
-    // 1. Process game actions at the START of the tick (matching native G_Ticker behavior)
-    while (gameaction != ga_nothing) {
+void x_Ticker(void) {
+    if (gameaction != ga_nothing) {
         gameaction_t action = gameaction;
-        gameaction = ga_nothing; // Clear action to prevent infinite looping
+        gameaction = ga_nothing;
+
+        int saved_demo = demoplayback;
+        demoplayback = 0; 
 
         switch (action) {
             case ga_completed:  
@@ -954,9 +961,10 @@ void x_Ticker(void) {
             default:            
                 break;
         }
+
+        demoplayback = saved_demo;
     }
 
-    // 2. Run the appropriate ticker based on the current gamestate
     if (gamestate == GS_LEVEL) {
         P_Ticker();
         if (heretic) {
@@ -971,6 +979,8 @@ void x_Ticker(void) {
     } else if (gamestate == GS_FINALE) {
         F_Ticker();
     }
+
+    wipegamestate = gamestate;
 }
 
 // old x_writeticcmd - replaced because old one crashed program while saving
@@ -1021,4 +1031,27 @@ int x_GetPlayerInfo(int idx, double* x, double* y, double* momx, double* momy, d
     // Convert Binary Angle Measurement (BAM) to radians (360 degrees = 4294967296)
     *angle_rad = players[idx].mo->angle * (3.14159265358979323846 / 2147483648.0);
     return 1;
+}
+
+void x_setPlayers(int console, int mask) {
+    int i;
+    int lastplayer = 0;
+    int playercount = 0;
+
+    consoleplayer = displayplayer = console;
+    
+    for (i = 0; i < 4; i++) {
+        playeringame[i] = (mask & (1 << i)) ? 1 : 0;
+        if (playeringame[i]) {
+            lastplayer = i;
+            playercount++;
+        }
+    }
+    
+    netgame = (playercount > 1 || deathmatch);
+    
+    // Failsafe: if consoleplayer is invalid, switch to the last active player
+    if (!playeringame[consoleplayer]) {
+        displayplayer = consoleplayer = lastplayer;
+    }
 }

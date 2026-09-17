@@ -159,6 +159,11 @@ namespace xdre {
 
     std::pair<size_t, std::vector<std::pair<double, double>>> runUseGridScanner(double startX, double endX, double startY, double endY, double step, bool stopOnFirst, bool const& abort, std::function<void(size_t)> progressCallback = nullptr);
 
+    struct PlayerMapData {
+        double x, y, momx, momy, radius, angle_rad;
+    };
+    std::vector<PlayerMapData> getPlayers();
+
     std::vector<LineDefCoords> getMapLines();
     bool isLevelActive();
     void changeArti(char arti);

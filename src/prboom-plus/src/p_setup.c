@@ -113,6 +113,9 @@ ssline_t *sslines;
 
 byte     *map_subsectors;
 
+int numthings = 0;
+mobj_t **mobj_ptrs = NULL;
+
 typedef enum {
   UNKNOWN_NODES = -1,
   DEFAULT_BSP_NODES,
@@ -1613,6 +1616,9 @@ static void P_PostProcessMapThing(mapthing_t *mt, int i, int *mobjcount, mobj_t 
 
   // Do spawn all other stuff.
   mobj = P_SpawnMapThing(mt, i);
+
+  if (mobj_ptrs) mobj_ptrs[i] = mobj;
+
   if (mobj && mobj->info->speed == 0) {
     mobjlist[*mobjcount] = mobj;
     *mobjcount += 1;
@@ -1621,7 +1627,7 @@ static void P_PostProcessMapThing(mapthing_t *mt, int i, int *mobjcount, mobj_t 
 
 static void P_LoadThings(int lump)
 {
-  int  i, numthings;
+  int  i;
   int mobjcount;
   mobj_t **mobjlist;
   const byte *data;
@@ -1629,6 +1635,10 @@ static void P_LoadThings(int lump)
   const doom_mapthing_t *doom_data;
 
   numthings = W_LumpLength (lump) / map_format.mapthing_size;
+
+  if (mobj_ptrs) Z_Free(mobj_ptrs);
+  mobj_ptrs = Z_Calloc(numthings, sizeof(mobj_t*));
+
   data = W_LumpByNum(lump);
   hexen_data = (const hexen_mapthing_t*) data;
   doom_data = (const doom_mapthing_t*) data;
@@ -1702,11 +1712,15 @@ static void P_LoadThings(int lump)
 
 static void P_LoadUDMFThings(int lump)
 {
-  int i, numthings;
+  int i;
   int mobjcount;
   mobj_t **mobjlist;
 
   numthings = udmf.num_things;
+
+  if (mobj_ptrs) Z_Free(mobj_ptrs);
+  mobj_ptrs = Z_Calloc(numthings, sizeof(mobj_t*));
+
   mobjcount = 0;
   mobjlist = Z_Malloc(numthings * sizeof(mobjlist[0]));
 

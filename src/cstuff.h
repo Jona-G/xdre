@@ -95,6 +95,7 @@ void x_SpawnMobjAtPlayer(int type);
 void x_InjectTiccmd(int player_idx, signed char forwardmove, signed char sidemove, short angleturn, unsigned char buttons, unsigned char lookfly, unsigned char arti);
 void x_Ticker(void);
 void x_WriteTiccmd(signed char forwardmove, signed char sidemove, short angleturn, unsigned char buttons, unsigned char lookfly, unsigned char arti, void* file);
+int x_GetPlayerInfo(int idx, double* x, double* y, double* momx, double* momy, double* radius, double* angle_rad);
 
 #endif // __CSTUFF_H
 

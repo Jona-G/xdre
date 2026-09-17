@@ -38,6 +38,7 @@
 #include "GridScannerDialog.hpp"
 #include "SqueezeDialog.hpp"
 
+#include <cmath>
 #include <wx/intl.h>
 #include <wx/string.h>
 #include <wx/valnum.h>
@@ -125,10 +126,9 @@ void MapCanvas::OnPaint(wxPaintEvent& event) {
     dc.SetBackground(*wxBLACK_BRUSH);
     dc.Clear();
 
+    // We still use the display player's coordinates as the camera center
     double pX = xdre::getXPos();
     double pY = xdre::getYPos();
-    double momX = xdre::getXMom();
-    double momY = xdre::getYMom();
 
     int w, h;
     GetSize(&w, &h);
@@ -138,6 +138,7 @@ void MapCanvas::OnPaint(wxPaintEvent& event) {
     double cx = (w / 2) + panX;
     double cy = (h / 2) + panY;
 
+    // 1. Draw Map Lines
     dc.SetPen(wxPen(wxColour(100, 100, 100), 1)); 
     auto lines = xdre::getMapLines();
     for (const auto& line : lines) {
@@ -148,15 +149,37 @@ void MapCanvas::OnPaint(wxPaintEvent& event) {
         dc.DrawLine(x1, y1, x2, y2);
     }
 
-    dc.SetPen(wxPen(*wxGREEN, 2));
-    dc.SetBrush(*wxGREEN_BRUSH);
-    dc.DrawCircle(cx, cy, 3);
+    // 2. Fetch and Draw All Active Players
+    auto playersData = xdre::getPlayers();
+    
+    // Doom/Heretic Co-op color convention
+    wxColour pColors[4] = { *wxGREEN, *wxCYAN, *wxYELLOW, *wxRED }; 
 
-    if (momX != 0 || momY != 0) {
-        dc.SetPen(wxPen(*wxRED, 2));
-        // Visual multiplier lowered to 5.0 per request
-        double momMult = exaggerateMomentum ? 5.0 : 1.0; 
-        dc.DrawLine(cx, cy, cx + (momX * scale * momMult), cy - (momY * scale * momMult)); 
+    for (size_t i = 0; i < playersData.size(); i++) {
+        auto& p = playersData[i];
+        
+        // Calculate screen position relative to the camera center (displayplayer)
+        double cx_p = cx + (p.x - pX) * scale;
+        double cy_p = cy - (p.y - pY) * scale;
+        double pr = p.radius * scale;
+
+        dc.SetPen(wxPen(pColors[i % 4], 2));
+        dc.SetBrush(*wxTRANSPARENT_BRUSH);
+
+        // Draw the exact physical bounding box (square)
+        dc.DrawRectangle(cx_p - pr, cy_p - pr, pr * 2, pr * 2);
+
+        // Draw the facing angle indicator (line protruding past the radius)
+        double cos_a = std::cos(p.angle_rad);
+        double sin_a = std::sin(p.angle_rad);
+        dc.DrawLine(cx_p, cy_p, cx_p + (cos_a * pr * 1.5), cy_p - (sin_a * pr * 1.5));
+
+        // Draw the momentum vector
+        if (p.momx != 0 || p.momy != 0) {
+            dc.SetPen(wxPen(*wxRED, 2));
+            double momMult = exaggerateMomentum ? 5.0 : 1.0; 
+            dc.DrawLine(cx_p, cy_p, cx_p + (p.momx * scale * momMult), cy_p - (p.momy * scale * momMult)); 
+        }
     }
 }
 

@@ -63,6 +63,9 @@
 
 #include "hexen/p_acs.h"
 
+extern int xDoneDamage;
+extern int displayplayer;
+
 // Ty 03/07/98 - add deh externals
 // Maximums and such were hardcoded values.  Need to externalize those for
 // dehacked support (and future flexibility).  Most var names came from the key
@@ -1624,6 +1627,9 @@ void P_DamageMobj(mobj_t *target,mobj_t *inflictor, mobj_t *source, int damage)
 
   // do the damage
   target->health -= damage;
+  if (source && source->player && source->player == &players[displayplayer]) {
+    xDoneDamage += damage;
+  }
   if (target->health <= 0)
   {
     if (heretic) {

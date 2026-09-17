@@ -189,7 +189,9 @@ void makeCmds();
 void goForward(int numTics);
 void goBack(int numTics);
 
-void display() {D_Display();}
+void display() {
+    D_Display();
+}
 
 bool loadReplay(unsigned char const* demo_p, std::size_t size) {
     unsigned char const* tics_p = G_ReadDemoHeader(demo_p, size);
@@ -1492,4 +1494,15 @@ void xdre::changeLook(char look) {
     std::prev(nextTic[displayplayer])->lookfly = look;
     goBack(0);
     display();
+}
+
+std::vector<xdre::PlayerMapData> xdre::getPlayers() {
+    std::vector<xdre::PlayerMapData> res;
+    for (int i = 0; i < 4; i++) {
+        double x, y, mx, my, rad, ang;
+        if (x_GetPlayerInfo(i, &x, &y, &mx, &my, &rad, &ang)) {
+            res.push_back({x, y, mx, my, rad, ang});
+        }
+    }
+    return res;
 }

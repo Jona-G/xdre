@@ -80,7 +80,14 @@ extern int xLineVertexes[2][2];
 extern void P_UseLines(player_t* player);
 extern void P_UnsetThingPosition(mobj_t* thing);
 extern void P_SetThingPosition(mobj_t* thing);
+extern void R_SmoothPlaying_Reset(void* player);
+
 extern int xUseSuccess;
+extern int netgame;
+
+extern int numthings;
+extern mobj_t** mobj_ptrs;
+extern dboolean P_CheckSight(mobj_t* t1, mobj_t* t2);
 
 float angles = 16384.0;
 
@@ -154,13 +161,13 @@ void x_setSectorCheck(int sector) {
 
 //mobj_ptrs is in src/prboom-plus/src/p_setup.c
 void x_setThingCheck(int index) {
-    thingID = -1;
-
-    /*
     if (index == -1)
         index = thingID;
 
-    if (index < numthings && mobj_ptrs[index] != NULL) {
+    thingID = -1;
+
+    // Ensure the index is within bounds and the array exists
+    if (index >= 0 && index < numthings && mobj_ptrs != NULL && mobj_ptrs[index] != NULL) {
         mobj_t* target = mobj_ptrs[index];
         int is_active = 0;
         mobj_t* th;
@@ -189,28 +196,25 @@ void x_setThingCheck(int index) {
             xThingInfo[6] = target->reactiontime;
             xThingInfo[7] = target->threshold;
 
-	    if (gamestate == GS_LEVEL && players[displayplayer].mo != NULL) {
+            if (gamestate == GS_LEVEL && players[displayplayer].mo != NULL) {
                 xThingInfo[8] = P_CheckSight(target, players[displayplayer].mo) ? 1 : 0;
             } else {
                 xThingInfo[8] = 0;
             }
 
         } else {
-            // It was unlinked (picked up)! Force everything to 0.
-            int i;
+            // It was unlinked (picked up or destroyed)! Force everything to 0.
             thingID = index;
-            for (i = 0; i < 9; ++i) {
+            for (int i = 0; i < 9; ++i) {
                 xThingInfo[i] = 0;
             }
         }
     } else {
-        int i;
-        for (i = 0; i < 9; ++i) {
+        // Out of bounds or array missing
+        for (int i = 0; i < 9; ++i) {
             xThingInfo[i] = 0;
         }
     }
-    */
-
 }
 
 int x_getRngIndex(void) {
@@ -381,6 +385,8 @@ void x_getOptions(int options[]) {
 void x_changeOptions(int options[]) {
     dboolean players[4];
     int lastplayer;
+    int playercount = 0;
+
     compatibility_level = options[0];
     gameskill     = options[1] - 1;
     gameepisode   = options[2];
@@ -394,9 +400,13 @@ void x_changeOptions(int options[]) {
     for (int i = 0; i < 4; i++) {
         players[i] = options[9] & (1 << i);
         playeringameSet(i, players[i]);
-        if (players[i])
+        if (players[i]) {
             lastplayer = i;
+	    playercount++;
+	}
     }
+    netgame = (playercount > 1 || deathmatch);
+
     //avoid segfaults
     for (int i = 0; i < 4; i++) {
         if (!players[i] && consoleplayer == i)
@@ -739,6 +749,8 @@ int x_loadSavepoint(int dest) {
     P_UnArchiveMap();
     P_MapEnd();
 
+    R_SmoothPlaying_Reset(NULL);
+
     if (musinfo.current_item != -1)
         S_ChangeMusInfoMusic(musinfo.current_item, true);
 
@@ -893,6 +905,8 @@ extern void P_PlayerThink(player_t *player);
 extern void P_Ticker(void);
 extern void ST_Ticker(void);
 extern void HU_Ticker(void);
+extern void SB_Ticker(void);
+extern void IN_Ticker(void);
 
 // old x_Ticker
 /*
@@ -920,6 +934,8 @@ void x_Ticker(void) {
     if (gamestate == GS_LEVEL) {
         ST_Ticker();
         HU_Ticker();
+	SB_Ticker();
+        IN_Ticker();
     }
 }
 
@@ -957,4 +973,18 @@ void x_WriteTiccmd(signed char forwardmove, signed char sidemove, short angletur
     fputc(buttons, f);
     fputc(lookfly, f);
     fputc(arti, f);
+}
+
+int x_GetPlayerInfo(int idx, double* x, double* y, double* momx, double* momy, double* radius, double* angle_rad) {
+    if (idx < 0 || idx > 3 || !playeringame[idx] || gamestate != GS_LEVEL || !players[idx].mo) return 0;
+    
+    *x = players[idx].mo->x / (double)FRACUNIT;
+    *y = players[idx].mo->y / (double)FRACUNIT;
+    *momx = players[idx].mo->momx / (double)FRACUNIT;
+    *momy = players[idx].mo->momy / (double)FRACUNIT;
+    *radius = players[idx].mo->radius / (double)FRACUNIT;
+    
+    // Convert Binary Angle Measurement (BAM) to radians (360 degrees = 4294967296)
+    *angle_rad = players[idx].mo->angle * (3.14159265358979323846 / 2147483648.0);
+    return 1;
 }

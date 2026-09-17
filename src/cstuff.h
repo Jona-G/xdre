@@ -91,11 +91,15 @@ GlideResult_t x_SimulateGlide(double start_x, double start_y, double start_momx,
                               unsigned int start_angle, int tics, int run_cmd, int strafe_cmd, 
                               double target_bound, int axis, int dir);
 
+
+extern int hexen; // Expose Hexen global to C++
+
 void x_SpawnMobjAtPlayer(int type);
-void x_InjectTiccmd(int player_idx, signed char forwardmove, signed char sidemove, short angleturn, unsigned char buttons, unsigned char lookfly, unsigned char arti);
+void x_InjectTiccmd(int player_idx, signed char forwardmove, signed char sidemove, short angleturn, unsigned char buttons, unsigned char lookfly, unsigned char arti, unsigned char inventory);
 void x_Ticker(void);
-void x_WriteTiccmd(signed char forwardmove, signed char sidemove, short angleturn, unsigned char buttons, unsigned char lookfly, unsigned char arti, void* file);
+void x_WriteTiccmd(signed char forwardmove, signed char sidemove, short angleturn, unsigned char buttons, unsigned char lookfly, unsigned char arti, unsigned char inventory, void* file);
 int x_GetPlayerInfo(int idx, double* x, double* y, double* momx, double* momy, double* radius, double* angle_rad);
+void x_setHexenClasses(int p1, int p2, int p3, int p4);
 
 #endif // __CSTUFF_H
 

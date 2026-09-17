@@ -76,6 +76,8 @@ enum class XCmd {
     TransposeRight,
     Weapon,
     Arti,
+    Inv,
+    Jump,
     Look,
     //commands with char
     RunBwd,

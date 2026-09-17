@@ -479,6 +479,8 @@ void MainWindow::DoInput(XCmd cmd, unsigned int val) {
         case XCmd::TurnRight:     xdre::turn(-val);       RS(); break;
         case XCmd::Weapon:        xdre::changeWeapon(val);RS(); break;
 	case XCmd::Arti:          xdre::changeArti(val);  RS(); break;
+	case XCmd::Inv:       xdre::changeInventory(val); RS(); break;
+	case XCmd::Jump:          xdre::toggleJump();     RS(); break;
 	case XCmd::Look:          xdre::changeLook(val);  RS(); break;
         case XCmd::TransposeLeft: xdre::transpose(0, val);RS(); break;
         case XCmd::TransposeRight:xdre::transpose(1, val);RS(); break;
@@ -517,6 +519,8 @@ void MainWindow::SetKeys() {
     configToStringMap["TurnRight"] = config.Read("TurnRight", "rt");
     configToStringMap["Weapon"] = config.Read("Weapon", "g");
     configToStringMap["Arti"] = config.Read("Arti", "arti");
+    configToStringMap["Inv"] = config.Read("Inv", "inv");
+    configToStringMap["Jump"] = config.Read("Jump", "q");
     configToStringMap["Look"] = config.Read("Look", "look");
 
     configToStringMap["TransposeLeft"] = config.Read("TransposeLeft", "tr");
@@ -554,6 +558,8 @@ void MainWindow::SetKeys() {
     stringToCommandMap[configToStringMap["TurnRight"]] = XCmd::TurnRight;
     stringToCommandMap[configToStringMap["Weapon"]] = XCmd::Weapon;
     stringToCommandMap[configToStringMap["Arti"]] = XCmd::Arti;
+    stringToCommandMap[configToStringMap["Inv"]] = XCmd::Inv;
+    stringToCommandMap[configToStringMap["Jump"]] = XCmd::Jump;
     stringToCommandMap[configToStringMap["Look"]] = XCmd::Look;
 
     stringToCommandMap[configToStringMap["TransposeLeft"]] = XCmd::TransposeLeft;

@@ -167,7 +167,11 @@ namespace xdre {
     std::vector<LineDefCoords> getMapLines();
     bool isLevelActive();
     void changeArti(char arti);
+    void changeInventory(char inv);
     void changeLook(char look);
+    void toggleJump();
+    void getHexenClasses(int classes[4]);
+    void changeHexenClasses(int classes[4]);
 
     struct GlideSolution {
         bool found;

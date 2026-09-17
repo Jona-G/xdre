@@ -52,10 +52,11 @@ public:
 int options[28];
 HeaderDialog::HeaderDialog(wxWindow* parent, wxWindowID id, const wxPoint& pos, const wxSize& size) {
     wxDialog::Create(parent, wxID_ANY, "Header editor", wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE & ~wxRESIZE_BORDER);
-    SetClientSize(wxSize(448, 400));
-    xdre::getOptions(options); // In cstuff.c
-
-    panel = new wxPanel(this, wxID_ANY, wxDefaultPosition, wxSize(444, 400), wxTAB_TRAVERSAL);
+    SetClientSize(wxSize(600, 400));
+    panel = new wxPanel(this, wxID_ANY, wxDefaultPosition, wxSize(600, 400), wxTAB_TRAVERSAL);
+    
+    xdre::getOptions(options); 
+    xdre::getHexenClasses(hexenClasses);
 
     applyButton = new wxButton(panel, wxID_ANY, "Apply", wxPoint(16,  140), wxSize(82, 22), 0, wxDefaultValidator);
 
@@ -138,6 +139,26 @@ HeaderDialog::HeaderDialog(wxWindow* parent, wxWindowID id, const wxPoint& pos, 
     climbSteepStairsToggle          = new wxToggleButton(panel, wxID_ANY, "Climb steep stairs",           wxPoint(140, 350), wxSize(156, 22)); //options[25]
     longticsToggle                  = new wxToggleButton(panel, wxID_ANY, "Longtics",                     wxPoint(114, 144), wxSize(100, 22)); //options[27]
 
+
+    wxArrayString hexenClassNames{"0 - Fighter", "1 - Cleric", "2 - Mage"};
+    
+    new wxStaticText(panel, wxID_ANY, "P1 Class", wxPoint(450, 44));
+    p1ClassChoice = new wxChoice(panel, wxID_ANY, wxPoint(500, 42), wxSize(90, 22), hexenClassNames);
+    p1ClassChoice->SetSelection(hexenClasses[0]);
+    
+    new wxStaticText(panel, wxID_ANY, "P2 Class", wxPoint(450, 78));
+    p2ClassChoice = new wxChoice(panel, wxID_ANY, wxPoint(500, 76), wxSize(90, 22), hexenClassNames);
+    p2ClassChoice->SetSelection(hexenClasses[1]);
+
+    new wxStaticText(panel, wxID_ANY, "P3 Class", wxPoint(450, 112));
+    p3ClassChoice = new wxChoice(panel, wxID_ANY, wxPoint(500, 110), wxSize(90, 22), hexenClassNames);
+    p3ClassChoice->SetSelection(hexenClasses[2]);
+
+    new wxStaticText(panel, wxID_ANY, "P4 Class", wxPoint(450, 146));
+    p4ClassChoice = new wxChoice(panel, wxID_ANY, wxPoint(500, 144), wxSize(90, 22), hexenClassNames);
+    p4ClassChoice->SetSelection(hexenClasses[3]);
+
+
     rngSeedSpinCtrl = new wxSpinCtrl(panel, wxID_ANY, wxEmptyString, wxPoint(302, 110), wxSize(136, 22), wxSP_ARROW_KEYS, 1, 1000000, 1); //options[16]
     rngSeedSpinCtrl ->SetValue(wxString::FromCDouble(options[16], 0));
 
@@ -187,6 +208,11 @@ HeaderDialog::HeaderDialog(wxWindow* parent, wxWindowID id, const wxPoint& pos, 
     dogsCanJumpDownToggle          ->Bind(wxEVT_TOGGLEBUTTON, &HeaderDialog::OnGeneralToggle, this);
     climbSteepStairsToggle         ->Bind(wxEVT_TOGGLEBUTTON, &HeaderDialog::OnGeneralToggle, this);
     rngSeedSpinCtrl                ->Bind(wxEVT_SPINCTRL,     &HeaderDialog::OnGeneralToggle, this);
+
+    p1ClassChoice->Bind(wxEVT_CHOICE, &HeaderDialog::OnClassChoice, this);
+    p2ClassChoice->Bind(wxEVT_CHOICE, &HeaderDialog::OnClassChoice, this);
+    p3ClassChoice->Bind(wxEVT_CHOICE, &HeaderDialog::OnClassChoice, this);
+    p4ClassChoice->Bind(wxEVT_CHOICE, &HeaderDialog::OnClassChoice, this);
 }
 
 HeaderDialog::~HeaderDialog() {} // Destructor, compilation fails if this is absent despite doing nothing
@@ -231,6 +257,18 @@ void HeaderDialog::OnComplevelChoice(wxCommandEvent& event) {
 
     MainWindow* XDREWindow = dynamic_cast<MainWindow*>(GetParent());
     XDREWindow->MainWindow::RS();
+}
+
+void HeaderDialog::OnClassChoice(wxCommandEvent& event) {
+    hexenClasses[0] = p1ClassChoice->GetSelection();
+    hexenClasses[1] = p2ClassChoice->GetSelection();
+    hexenClasses[2] = p3ClassChoice->GetSelection();
+    hexenClasses[3] = p4ClassChoice->GetSelection();
+    
+    xdre::changeHexenClasses(hexenClasses);
+    
+    MainWindow* XDREWindow = dynamic_cast<MainWindow*>(GetParent());
+    if(XDREWindow) XDREWindow->MainWindow::RS();
 }
 
 void HeaderDialog::OnDeathmatchChoice(wxCommandEvent& event) {

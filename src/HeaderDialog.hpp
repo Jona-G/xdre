@@ -70,6 +70,10 @@ class HeaderDialog: public wxDialog {
         // I thought about wxSpinCtrl for Map/Episode/Skill, but setting no limits is a problem, and
         // I didn't want to set a limit & risk conflicting with emerging formats and possibilities
         wxSpinCtrl *rngSeedSpinCtrl;
+	
+	wxChoice *p1ClassChoice, *p2ClassChoice, *p3ClassChoice, *p4ClassChoice;
+    	int hexenClasses[4];
+    	void OnClassChoice(wxCommandEvent& event);
 
     private:
         void OnApply(wxCommandEvent& event);

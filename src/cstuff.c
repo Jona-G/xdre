@@ -536,6 +536,17 @@ void x_initHeader(unsigned char* demo_p) { //modified from G_BeginRecording
         for (; i<32; i++) {
             *demo_p++ = 0;
         }
+    } else if (hexen) { // Write native Hexen header (11 bytes)
+        *demo_p++ = gameskill;
+        *demo_p++ = gameepisode;
+        *demo_p++ = gamemap;
+        
+        for (i = 0; i < 4; i++) {
+            *demo_p++ = playeringame[i];
+        }
+        for (i = 0; i < 4; i++) {
+            *demo_p++ = PlayerClass[i] - 1;
+        }
     } else if (heretic) { // Write native Heretic header (7 bytes)
         *demo_p++ = gameskill;
         *demo_p++ = gameepisode;
@@ -905,8 +916,7 @@ void x_SpawnMobjAtPlayer(int type) {
     P_SpawnMobj(mo->x, mo->y, mo->z, (mobjtype_t)type);
 }
 
-void x_InjectTiccmd(int player_idx, signed char forwardmove, signed char sidemove, short angleturn, unsigned char buttons, unsigned char lookfly, unsigned char arti) {
-    // Destroy all uninitialized FreeAim data
+void x_InjectTiccmd(int player_idx, signed char forwardmove, signed char sidemove, short angleturn, unsigned char buttons, unsigned char lookfly, unsigned char arti, unsigned char inventory) {
     memset(&players[player_idx].cmd, 0, sizeof(players[player_idx].cmd));
     
     players[player_idx].cmd.forwardmove = forwardmove;
@@ -915,6 +925,7 @@ void x_InjectTiccmd(int player_idx, signed char forwardmove, signed char sidemov
     players[player_idx].cmd.buttons = buttons;
     players[player_idx].cmd.lookfly = lookfly;
     players[player_idx].cmd.arti = arti;
+    // players[player_idx].cmd.inventory = inventory; // Commented out temporarily until Phase 2 to prevent compilation breaks
 }
 
 extern void P_PlayerThink(player_t *player);
@@ -967,7 +978,7 @@ void x_Ticker(void) {
 
     if (gamestate == GS_LEVEL) {
         P_Ticker();
-        if (heretic) {
+        if (heretic || hexen) {
             SB_Ticker();
             IN_Ticker();
         } else {
@@ -983,31 +994,18 @@ void x_Ticker(void) {
     wipegamestate = gamestate;
 }
 
-// old x_writeticcmd - replaced because old one crashed program while saving
-/*
-void x_WriteTiccmd(signed char forwardmove, signed char sidemove, short angleturn, unsigned char buttons, unsigned char lookfly, unsigned char arti, void* file) {
-    ticcmd_t cmd;
-    memset(&cmd, 0, sizeof(cmd));
-    cmd.forwardmove = forwardmove;
-    cmd.sidemove = sidemove;
-    cmd.angleturn = angleturn;
-    cmd.buttons = buttons;
-    cmd.lookfly = lookfly;
-    cmd.arti = arti;
-    G_WriteDemoTiccmd(&cmd);
-}
-*/
 
-extern int longtics; // This still works for the UI's options menu when saving
+extern int longtics;
 
-void x_WriteTiccmd(signed char forwardmove, signed char sidemove, short angleturn, unsigned char buttons, unsigned char lookfly, unsigned char arti, void* file) {
+void x_WriteTiccmd(signed char forwardmove, signed char sidemove, short angleturn, unsigned char buttons, unsigned char lookfly, unsigned char arti, unsigned char inventory, void* file) {
     FILE* f = (FILE*)file;
-    
     fputc((unsigned char)forwardmove, f);
     fputc((unsigned char)sidemove, f);
     
-    // dsda-doom longtics are ALWAYS Little-Endian!
-    if (longtics) {
+    if (heretic && longtics) {
+        fputc((angleturn >> 8) & 0xFF, f);
+        fputc(angleturn & 0xFF, f);
+    } else if (hexen || longtics) {
         fputc(angleturn & 0xFF, f);
         fputc((angleturn >> 8) & 0xFF, f);
     } else {
@@ -1015,8 +1013,14 @@ void x_WriteTiccmd(signed char forwardmove, signed char sidemove, short angletur
     }
     
     fputc(buttons, f);
-    fputc(lookfly, f);
-    fputc(arti, f);
+    
+    if (heretic || hexen) {
+        fputc(lookfly, f);
+        fputc(arti, f);
+    }
+    if (hexen) {
+        fputc(inventory, f); // Write the 8th byte!
+    }
 }
 
 int x_GetPlayerInfo(int idx, double* x, double* y, double* momx, double* momy, double* radius, double* angle_rad) {
@@ -1053,5 +1057,14 @@ void x_setPlayers(int console, int mask) {
     // Failsafe: if consoleplayer is invalid, switch to the last active player
     if (!playeringame[consoleplayer]) {
         displayplayer = consoleplayer = lastplayer;
+    }
+}
+
+void x_setHexenClasses(int p1, int p2, int p3, int p4) {
+    if (hexen) {
+        PlayerClass[0] = p1 + 1;
+        PlayerClass[1] = p2 + 1;
+        PlayerClass[2] = p3 + 1;
+        PlayerClass[3] = p4 + 1;
     }
 }

@@ -1,0 +1,11 @@
+{
+	"InstallScripts" : 
+	[
+		"C:/users/jonatan/desktop/dsda-doom-0.29.4/prboom2/build/cmake_install.cmake",
+		"C:/users/jonatan/desktop/dsda-doom-0.29.4/prboom2/build/data/cmake_install.cmake",
+		"C:/users/jonatan/desktop/dsda-doom-0.29.4/prboom2/build/src/cmake_install.cmake",
+		"C:/users/jonatan/desktop/dsda-doom-0.29.4/prboom2/build/ICONS/cmake_install.cmake",
+		"C:/users/jonatan/desktop/dsda-doom-0.29.4/prboom2/build/packaging/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

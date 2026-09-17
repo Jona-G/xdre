@@ -1,0 +1,11 @@
+{
+	"InstallScripts" : 
+	[
+		"C:/Users/Jonatan/Desktop/xdre3/build/cmake_install.cmake",
+		"C:/Users/Jonatan/Desktop/xdre3/build/src/prboom-plus/cmake_install.cmake",
+		"C:/Users/Jonatan/Desktop/xdre3/build/src/prboom-plus/data/cmake_install.cmake",
+		"C:/Users/Jonatan/Desktop/xdre3/build/src/prboom-plus/src/cmake_install.cmake",
+		"C:/Users/Jonatan/Desktop/xdre3/build/src/prboom-plus/ICONS/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

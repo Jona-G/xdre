@@ -921,32 +921,55 @@ extern int heretic;
 extern void SB_Ticker(void);
 extern void IN_Ticker(void);
 
-// old x_Ticker
-/*
-void x_Ticker(void* cmds) {
-    ticcmd_t* inputs = (ticcmd_t*)cmds;
-    int i;
+// Expose state transition functions
+extern void G_DoCompleted(void);
+extern void G_DoWorldDone(void);
+extern void F_StartFinale(void);
+extern void G_DoTeleportNewMap(void);
+extern void WI_Ticker(void);
+extern void F_Ticker(void);
 
-    for (i = 0; i < MAXPLAYERS; i++) {
-        if (playeringame[i]) {
-            players[i].cmd = inputs[i];
+void x_Ticker(void) {
+    // Suppress screen wipe animations to keep the simulation responsive
+    wipegamestate = gamestate;
+
+    // 1. Process game actions at the START of the tick (matching native G_Ticker behavior)
+    while (gameaction != ga_nothing) {
+        gameaction_t action = gameaction;
+        gameaction = ga_nothing; // Clear action to prevent infinite looping
+
+        switch (action) {
+            case ga_completed:  
+                G_DoCompleted(); 
+                break;
+            case ga_worlddone:  
+                G_DoWorldDone(); 
+                break;
+            case ga_victory:    
+                F_StartFinale(); 
+                break;
+            case ga_leavemap:   
+                G_DoTeleportNewMap(); 
+                break;
+            default:            
+                break;
         }
     }
 
-    P_Ticker();
-
+    // 2. Run the appropriate ticker based on the current gamestate
     if (gamestate == GS_LEVEL) {
-        ST_Ticker();
-        HU_Ticker();
-    }
-}
-*/
-
-void x_Ticker(void) {
-    P_Ticker();
-    if (gamestate == GS_LEVEL) {
-        ST_Ticker();
-        HU_Ticker();
+        P_Ticker();
+        if (heretic) {
+            SB_Ticker();
+            IN_Ticker();
+        } else {
+            ST_Ticker();
+            HU_Ticker();
+        }
+    } else if (gamestate == GS_INTERMISSION) {
+        WI_Ticker();
+    } else if (gamestate == GS_FINALE) {
+        F_Ticker();
     }
 }
 

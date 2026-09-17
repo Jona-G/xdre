@@ -134,6 +134,21 @@ extern "C" {
     void G_WriteDemoFooter(FILE *file);
 
     ticcmd_t netcmds[4];
+
+    typedef enum {
+        ga_nothing,
+        ga_loadlevel,
+        ga_newgame,
+        ga_loadgame,
+        ga_playdemo,
+        ga_completed,
+        ga_victory,
+        ga_worlddone,
+        ga_leavemap
+    } gameaction_t;
+
+    extern gameaction_t gameaction;
+
     extern gamestate_t gamestate;
     extern int leveltime;
     extern int consoleplayer;
@@ -202,7 +217,9 @@ void goForward(int numTics);
 void goBack(int numTics);
 
 void display() {
-    D_Display();
+    if (gamestate == GS_LEVEL || gamestate == GS_INTERMISSION || gamestate == GS_FINALE) {
+        D_Display();
+    }
 }
 
 bool loadReplay(unsigned char const* demo_p, std::size_t size) {
@@ -392,14 +409,14 @@ void makeCmds() {
 }
 
 void goForward(int numTics) {
-    if (numTics < 1 || gamestate != GS_LEVEL) {
+    if (numTics < 1 || (gamestate != GS_LEVEL && gamestate != GS_INTERMISSION && gamestate != GS_FINALE)) {
         return;
     }
 
     auto endCmd = std::end(tics[displayplayer]);
     auto dest = numTics + gametic;
     auto savepoint = x_getSavepointTic(gametic);
-    auto doSaveTic = - 1;
+    auto doSaveTic = -1;
     if (dest - savepoint > 140) {
         doSaveTic = dest - 70;
         if (doSaveTic < gametic) {
@@ -407,7 +424,7 @@ void goForward(int numTics) {
         }
     }
 
-    while (numTics-- > 0 && nextTic[displayplayer] != endCmd) {
+    while (numTics-- > 0 && (nextTic[displayplayer] != endCmd || gamestate == GS_INTERMISSION || gamestate == GS_FINALE)) {
         xUseSuccess = 0;
         xLineCrossed = 0;
         xDoneDamage = 0;
@@ -426,7 +443,6 @@ void goForward(int numTics) {
         }
 
         makeCmds();
-        //G_Ticker();
         x_Ticker();
         ++gametic;
     }
@@ -437,7 +453,7 @@ void goForward(int numTics) {
 
 //if numTics = 0, refreshes currenttic
 void goBack(int numTics) {
-    if (numTics < 0 || gamestate != GS_LEVEL) {
+    if (numTics < 0 || (gamestate != GS_LEVEL && gamestate != GS_INTERMISSION && gamestate != GS_FINALE)) {
         return;
     }
 
@@ -453,8 +469,11 @@ void goBack(int numTics) {
     }
 
     if (!x_loadSavepoint(destTic)) {
+        gameaction = ga_nothing;
+        gamestate = GS_LEVEL;
+
         for (int p = 0; p < 4; ++p) {
-            std::advance(nextTic[p], gametic - oldTic); //gametic is now the savepoint tic
+            std::advance(nextTic[p], gametic - oldTic);
         }
         goForward(destTic - gametic);
     } else {
@@ -462,7 +481,10 @@ void goBack(int numTics) {
         x_clearUserSavepoint();
         gametic = 0;
 
-	int saved_comp = compatibility_level;
+        gameaction = ga_nothing;
+        gamestate = GS_LEVEL;
+
+		int saved_comp = compatibility_level;
         G_ReadDemoHeader(header, headerSize);
         compatibility_level = saved_comp;
 

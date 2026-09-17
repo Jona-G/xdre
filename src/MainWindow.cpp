@@ -126,6 +126,10 @@ void MapCanvas::OnPaint(wxPaintEvent& event) {
     dc.SetBackground(*wxBLACK_BRUSH);
     dc.Clear();
 
+    if (!xdre::isLevelActive()) {
+        return;
+    }
+
     // We still use the display player's coordinates as the camera center
     double pX = xdre::getXPos();
     double pY = xdre::getYPos();

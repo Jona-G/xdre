@@ -162,6 +162,18 @@ extern "C" {
 } //extern "C"
 
 
+extern "C" int heretic;
+
+unsigned char const* G_ReadDemoHeader(unsigned char const* demo_p, size_t size) {
+    if (demo_p[0] >= 200) {
+        return demo_p + 109; // Boom/MBF
+    } else if (demo_p[0] == 109 || demo_p[0] == 111 || demo_p[0] == 106 || demo_p[0] == 110) {
+        return demo_p + 13;  // Vanilla Doom (or XDRE's legacy Heretic exports)
+    } else {
+        return demo_p + 7;   // Native Vanilla Heretic
+    }
+}
+
 /*
  * xdre private stuff
  */
@@ -215,26 +227,35 @@ bool loadReplay(unsigned char const* demo_p, std::size_t size) {
     int opts[28];
     xdre::getOptions(opts);
 
-    if (header[0] >= 200) { // MBF/Boom header format
-        opts[1] = header[8] + 1; // gameskill
-        opts[2] = header[9];     // gameepisode
-        opts[3] = header[10];    // gamemap
-        opts[8] = header[11];    // consoleplayer
-        opts[9] = 0;             // playeringame mask
+    if (header[0] >= 200) { // MBF/Boom
+        opts[1] = header[8] + 1; 
+        opts[2] = header[9];     
+        opts[3] = header[10];    
+        opts[8] = header[11];    
+        opts[9] = 0;             
         opts[9] += header[12] << 0;
         opts[9] += header[13] << 1;
         opts[9] += header[14] << 2;
         opts[9] += header[15] << 3;
-    } else { // Vanilla header format
+    } else if (header[0] == 109 || header[0] == 111 || header[0] == 106 || header[0] == 110) { // 13-byte 
         opts[1] = header[1] + 1;
         opts[2] = header[2];
         opts[3] = header[3];
-        opts[8] = header[8];     // consoleplayer
-        opts[9] = 0;             // playeringame mask
+        opts[8] = header[8];     
+        opts[9] = 0;             
         opts[9] += header[9] << 0;
         opts[9] += header[10] << 1;
         opts[9] += header[11] << 2;
         opts[9] += header[12] << 3;
+    } else { // 7-byte Native Heretic
+        opts[1] = header[0] + 1;   
+        opts[2] = header[1];       
+        opts[3] = header[2];       
+        opts[8] = 0;               
+        opts[9] = 1;               
+        opts[9] += header[4] << 1; 
+        opts[9] += header[5] << 2; 
+        opts[9] += header[6] << 3; 
     }
 
     // Use the internal C function to apply options WITHOUT triggering a double-tick!
@@ -272,8 +293,13 @@ bool loadReplay(unsigned char const* demo_p, std::size_t size) {
 unsigned char const* readTics(unsigned char const* start_p, std::size_t size) {
     unsigned char const* tic_p = start_p;
 
-    // Bypass the dead global variable and read the truth straight from the demo header!
-    bool is_longtics = (header[0] == 111 || header[0] >= 214);
+    bool is_longtics = false;
+    if (heretic) {
+        // Heretic stores longtics (0x10) alongside the player 1 flag in byte 4
+        is_longtics = (header[3] & 0x10) != 0; 
+    } else {
+        is_longtics = (header[0] == 111 || header[0] >= 214);
+    }
 
     while (*tic_p != 0x80 && (tic_p - start_p) < size) {
         for (int p = 0; p < 4; ++p) {
@@ -286,9 +312,8 @@ unsigned char const* readTics(unsigned char const* start_p, std::size_t size) {
             if (!is_longtics) {
                 cmd.angleturn = (*tic_p++) << 8;
             } else {
-                // Heretic longtics are Big-Endian
-                unsigned char high = *tic_p++;
                 unsigned char low  = *tic_p++;
+                unsigned char high = *tic_p++;
                 cmd.angleturn = (high << 8) | low;
             }
             
@@ -637,7 +662,8 @@ bool bruteForceTics(std::vector<BruteTic>::const_iterator brute_it,
 
 //get header size, for init() and changeOptions()
 int getHeaderSize(void) {
-	return compatibility_level < boom_compatibility_compatibility ? 13 : 109;
+    if (compatibility_level >= boom_compatibility_compatibility) return 109;
+    return heretic ? 7 : 13;
 }
 //} //namespace
 

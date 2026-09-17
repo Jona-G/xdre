@@ -34,6 +34,7 @@
  * Description: C stuff.
 */
 
+#include <string.h>
 #include "cstuff.h"
 #include "doomtype.h"
 #include "doomstat.h"
@@ -531,7 +532,21 @@ void x_initHeader(unsigned char* demo_p) { //modified from G_BeginRecording
         for (; i<32; i++) {
             *demo_p++ = 0;
         }
-    } else { // cph - write old v1.9 demos (might even sync)
+    } else if (heretic) { // Write native Heretic header (7 bytes)
+        *demo_p++ = gameskill;
+        *demo_p++ = gameepisode;
+        *demo_p++ = gamemap;
+
+        *demo_p = 1; // assume player one exists
+        if (respawnparm) *demo_p |= 0x20; 
+        if (longtics) *demo_p |= 0x10; 
+        if (nomonsters) *demo_p |= 0x02; 
+        demo_p++;
+
+        for (i = 1; i < 4; i++) {
+            *demo_p++ = playeringame[i];
+        }
+    } else { // Write old v1.9 Doom demos (13 bytes)
         unsigned char v = 109;
         if (!usedHeader) {
             longtics = 0;
@@ -559,7 +574,7 @@ void x_initHeader(unsigned char* demo_p) { //modified from G_BeginRecording
         *demo_p++ = fastparm;
         *demo_p++ = nomonsters;
         *demo_p++ = consoleplayer;
-        for (i=0; i<4; i++) { // intentionally hard-coded 4 -- killough
+        for (i=0; i<4; i++) {
             *demo_p++ = playeringame[i];
         }
     }
@@ -884,15 +899,10 @@ void x_SpawnMobjAtPlayer(int type) {
     P_SpawnMobj(mo->x, mo->y, mo->z, (mobjtype_t)type);
 }
 
-unsigned char const* G_ReadDemoHeader(unsigned char const* demo_p, size_t size) {
-    if (demo_p[0] < 200) {
-        return demo_p + 13;  // Skip the Vanilla Header
-    } else {
-        return demo_p + 109; // Skip the Boom/MBF/DSDA Header
-    }
-}
-
 void x_InjectTiccmd(int player_idx, signed char forwardmove, signed char sidemove, short angleturn, unsigned char buttons, unsigned char lookfly, unsigned char arti) {
+    // Destroy all uninitialized FreeAim data
+    memset(&players[player_idx].cmd, 0, sizeof(players[player_idx].cmd));
+    
     players[player_idx].cmd.forwardmove = forwardmove;
     players[player_idx].cmd.sidemove = sidemove;
     players[player_idx].cmd.angleturn = angleturn;
@@ -905,6 +915,9 @@ extern void P_PlayerThink(player_t *player);
 extern void P_Ticker(void);
 extern void ST_Ticker(void);
 extern void HU_Ticker(void);
+
+// Expose the Heretic-specific variables
+extern int heretic;
 extern void SB_Ticker(void);
 extern void IN_Ticker(void);
 
@@ -934,8 +947,6 @@ void x_Ticker(void) {
     if (gamestate == GS_LEVEL) {
         ST_Ticker();
         HU_Ticker();
-	SB_Ticker();
-        IN_Ticker();
     }
 }
 
@@ -962,10 +973,10 @@ void x_WriteTiccmd(signed char forwardmove, signed char sidemove, short angletur
     fputc((unsigned char)forwardmove, f);
     fputc((unsigned char)sidemove, f);
     
-    // Heretic longtics are Big-Endian: High byte first
+    // dsda-doom longtics are ALWAYS Little-Endian!
     if (longtics) {
-        fputc((angleturn >> 8) & 0xFF, f);
         fputc(angleturn & 0xFF, f);
+        fputc((angleturn >> 8) & 0xFF, f);
     } else {
         fputc((angleturn >> 8) & 0xFF, f);
     }

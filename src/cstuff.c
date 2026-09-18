@@ -439,129 +439,134 @@ void x_changeOptions(int options[]) {
     usedHeader            = true;
 }
 
+unsigned char const* G_ReadDemoHeader(unsigned char const* demo_p, size_t size) {
+    if (hexen) return demo_p + 19;
+    if (heretic) return demo_p + 11;
+    
+    if (demo_p[0] < 200) {
+        return demo_p + 13;  
+    } else {
+        return demo_p + 109; 
+    }
+}
+
 #define MIN_MAXPLAYERS 32
-void x_initHeader(unsigned char* demo_p) { //modified from G_BeginRecording
+void x_initHeader(unsigned char* demo_p) { 
     int i;
+
+    // Force native headers for Raven games regardless of UI complevel settings!
+    if (hexen) {
+        *demo_p++ = gameskill;
+        *demo_p++ = gameepisode;
+        *demo_p++ = gamemap;
+        
+        *demo_p = 1; // Assume Player 1 exists
+        if (respawnparm) *demo_p |= 0x20;
+        if (longtics) *demo_p |= 0x10;
+        if (nomonsters) *demo_p |= 0x02;
+        demo_p++;
+
+        *demo_p++ = (PlayerClass[0] > 0) ? PlayerClass[0] - 1 : 0; 
+        
+        // Interleave the remaining 3 players supported by XDRE
+        for (i = 1; i < 4; i++) {
+            *demo_p++ = playeringame[i];
+            *demo_p++ = (PlayerClass[i] > 0) ? PlayerClass[i] - 1 : 0; 
+        }
+        // Pad the remaining 4 players to match DSDA-Doom's g_maxplayers (8)
+        for (i = 4; i < 8; i++) {
+            *demo_p++ = 0; // Mask
+            *demo_p++ = 0; // Class
+        }
+        return;
+    } 
+    
+    if (heretic) {
+        *demo_p++ = gameskill;
+        *demo_p++ = gameepisode;
+        *demo_p++ = gamemap;
+        
+        *demo_p = 1; 
+        if (respawnparm) *demo_p |= 0x20; 
+        if (longtics) *demo_p |= 0x10; 
+        if (nomonsters) *demo_p |= 0x02; 
+        demo_p++;
+        
+        for (i = 1; i < 4; i++) {
+            *demo_p++ = playeringame[i];
+        }
+        // Pad the remaining 4 players to match DSDA-Doom's g_maxplayers (8)
+        for (i = 4; i < 8; i++) {
+            *demo_p++ = 0;
+        }
+        return;
+    }
 
     /* cph - 3 demo record formats supported: MBF+, BOOM, and Doom v1.9 */
     if (mbf_features) {
-        { /* Write version code into demo */
-            unsigned char v = 0;
-            switch(compatibility_level) {
-                case mbf_compatibility: v = 203; break; // e6y: Bug in MBF compatibility mode fixed
-                case prboom_2_compatibility: v = 210; break;
-                case prboom_3_compatibility: v = 211; break;
-                case prboom_4_compatibility: v = 212; break;
-                case prboom_5_compatibility: v = 213; break;
-                case prboom_6_compatibility: v = 214; longtics = 1; break;
-                default: I_Error("x_initHeader: PrBoom compatibility level unrecognised?");
-            }
-        *demo_p++ = v;
+        unsigned char v = 0;
+        switch(compatibility_level) {
+            case mbf_compatibility: v = 203; break;
+            case prboom_2_compatibility: v = 210; break;
+            case prboom_3_compatibility: v = 211; break;
+            case prboom_4_compatibility: v = 212; break;
+            case prboom_5_compatibility: v = 213; break;
+            case prboom_6_compatibility: v = 214; longtics = 1; break;
+            default: I_Error("x_initHeader: PrBoom compatibility level unrecognised?");
         }
-
-        // signature
+        *demo_p++ = v;
         *demo_p++ = 0x1d;
         *demo_p++ = 'M';
         *demo_p++ = 'B';
         *demo_p++ = 'F';
         *demo_p++ = 0xe6;
         *demo_p++ = '\0';
-
-        /* killough 2/22/98: save compatibility flag in new demos
-         * cph - FIXME? MBF demos will always be not in compat. mode */
         *demo_p++ = 0;
-
         *demo_p++ = gameskill;
         *demo_p++ = gameepisode;
         *demo_p++ = gamemap;
         *demo_p++ = deathmatch;
         *demo_p++ = consoleplayer;
 
-        demo_p = G_WriteOptions(demo_p); // killough 3/1/98: Save game options
+        demo_p = G_WriteOptions(demo_p); 
 
         for (i=0; i<MAXPLAYERS; i++) {
             *demo_p++ = playeringame[i];
         }
-
-        // killough 2/28/98:
-        // We always store at least MIN_MAXPLAYERS bytes in demo, to
-        // support enhancements later w/o losing demo compatibility
-
         for (; i<32; i++) {
             *demo_p++ = 0;
         }
-    } else if (compatibility_level >= boom_compatibility_compatibility) { //they still desync, though
-        byte v = 0, c = 0; /* Nominally, version and compatibility bits */
+    } else if (compatibility_level >= boom_compatibility_compatibility) { 
+        byte v = 0, c = 0; 
         switch (compatibility_level) {
             case boom_compatibility_compatibility: v = 202, c = 1; break;
-            case boom_201_compatibility: 
-                v = 201; 
-                c = 0; 
-                break;
-            case boom_202_compatibility: 
-                v = 202, 
-                c = 0; 
-                break;
+            case boom_201_compatibility: v = 201; c = 0; break;
+            case boom_202_compatibility: v = 202, c = 0; break;
             default: I_Error("x_initHeader: Boom compatibility level unrecognised?");
         }
         *demo_p++ = v;
-
-        // signature
         *demo_p++ = 0x1d;
         *demo_p++ = 'B';
         *demo_p++ = 'o';
         *demo_p++ = 'o';
         *demo_p++ = 'm';
         *demo_p++ = 0xe6;
-
-        /* CPhipps - save compatibility level in demos */
         *demo_p++ = c;
-
         *demo_p++ = gameskill;
         *demo_p++ = gameepisode;
         *demo_p++ = gamemap;
         *demo_p++ = deathmatch;
         *demo_p++ = consoleplayer;
 
-        demo_p = G_WriteOptions(demo_p); // killough 3/1/98: Save game options
+        demo_p = G_WriteOptions(demo_p); 
 
         for (i=0; i<MAXPLAYERS; i++) {
             *demo_p++ = playeringame[i];
         }
-
-        // killough 2/28/98:
-        // We always store at least MIN_MAXPLAYERS bytes in demo, to
-        // support enhancements later w/o losing demo compatibility
-
         for (; i<32; i++) {
             *demo_p++ = 0;
         }
-    } else if (hexen) { // Write native Hexen header (11 bytes)
-        *demo_p++ = gameskill;
-        *demo_p++ = gameepisode;
-        *demo_p++ = gamemap;
-        
-        for (i = 0; i < 4; i++) {
-            *demo_p++ = playeringame[i];
-        }
-        for (i = 0; i < 4; i++) {
-            *demo_p++ = PlayerClass[i] - 1;
-        }
-    } else if (heretic) { // Write native Heretic header (7 bytes)
-        *demo_p++ = gameskill;
-        *demo_p++ = gameepisode;
-        *demo_p++ = gamemap;
-
-        *demo_p = 1; // assume player one exists
-        if (respawnparm) *demo_p |= 0x20; 
-        if (longtics) *demo_p |= 0x10; 
-        if (nomonsters) *demo_p |= 0x02; 
-        demo_p++;
-
-        for (i = 1; i < 4; i++) {
-            *demo_p++ = playeringame[i];
-        }
-    } else { // Write old v1.9 Doom demos (13 bytes)
+    } else { 
         unsigned char v = 109;
         if (!usedHeader) {
             longtics = 0;
@@ -572,12 +577,8 @@ void x_initHeader(unsigned char* demo_p) { //modified from G_BeginRecording
             v = 111;
         } else {
             switch (compatibility_level) {
-            case doom_1666_compatibility:
-                v = 106;
-                break;
-            case tasdoom_compatibility:
-                v = 110;
-                break;
+                case doom_1666_compatibility: v = 106; break;
+                case tasdoom_compatibility: v = 110; break;
             }
         }
         *demo_p++ = v;
@@ -589,7 +590,7 @@ void x_initHeader(unsigned char* demo_p) { //modified from G_BeginRecording
         *demo_p++ = fastparm;
         *demo_p++ = nomonsters;
         *demo_p++ = consoleplayer;
-        for (i=0; i<4; i++) {
+        for (i=0; i<4; i++) { 
             *demo_p++ = playeringame[i];
         }
     }
@@ -916,7 +917,7 @@ void x_SpawnMobjAtPlayer(int type) {
     P_SpawnMobj(mo->x, mo->y, mo->z, (mobjtype_t)type);
 }
 
-void x_InjectTiccmd(int player_idx, signed char forwardmove, signed char sidemove, short angleturn, unsigned char buttons, unsigned char lookfly, unsigned char arti, unsigned char inventory) {
+void x_InjectTiccmd(int player_idx, signed char forwardmove, signed char sidemove, short angleturn, unsigned char buttons, unsigned char lookfly, unsigned char arti) {
     memset(&players[player_idx].cmd, 0, sizeof(players[player_idx].cmd));
     
     players[player_idx].cmd.forwardmove = forwardmove;
@@ -925,7 +926,6 @@ void x_InjectTiccmd(int player_idx, signed char forwardmove, signed char sidemov
     players[player_idx].cmd.buttons = buttons;
     players[player_idx].cmd.lookfly = lookfly;
     players[player_idx].cmd.arti = arti;
-    // players[player_idx].cmd.inventory = inventory; // Commented out temporarily until Phase 2 to prevent compilation breaks
 }
 
 extern void P_PlayerThink(player_t *player);
@@ -997,29 +997,25 @@ void x_Ticker(void) {
 
 extern int longtics;
 
-void x_WriteTiccmd(signed char forwardmove, signed char sidemove, short angleturn, unsigned char buttons, unsigned char lookfly, unsigned char arti, unsigned char inventory, void* file) {
+void x_WriteTiccmd(signed char forwardmove, signed char sidemove, short angleturn, unsigned char buttons, unsigned char lookfly, unsigned char arti, void* file) {
     FILE* f = (FILE*)file;
+
     fputc((unsigned char)forwardmove, f);
     fputc((unsigned char)sidemove, f);
-    
-    if (heretic && longtics) {
-        fputc((angleturn >> 8) & 0xFF, f);
-        fputc(angleturn & 0xFF, f);
-    } else if (hexen || longtics) {
-        fputc(angleturn & 0xFF, f);
-        fputc((angleturn >> 8) & 0xFF, f);
+
+    // DSDA-Doom natively uses Little-Endian for longtics, and rounds shorttics with +128
+    if (!longtics) {
+        fputc((angleturn + 128) >> 8, f);
     } else {
+        fputc(angleturn & 0xFF, f);
         fputc((angleturn >> 8) & 0xFF, f);
     }
-    
+
     fputc(buttons, f);
-    
+
     if (heretic || hexen) {
         fputc(lookfly, f);
         fputc(arti, f);
-    }
-    if (hexen) {
-        fputc(inventory, f); // Write the 8th byte!
     }
 }
 

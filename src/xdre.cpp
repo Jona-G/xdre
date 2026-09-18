@@ -183,17 +183,7 @@ extern "C" {
 extern "C" int heretic;
 extern "C" int hexen;
 
-unsigned char const* G_ReadDemoHeader(unsigned char const* demo_p, size_t size) {
-    if (demo_p[0] >= 200) {
-        return demo_p + 109; // Boom/MBF/DSDA Header
-    } else if (demo_p[0] == 109 || demo_p[0] == 111 || demo_p[0] == 106 || demo_p[0] == 110) {
-        return demo_p + 13;  // Vanilla Doom
-    } else if (hexen) {
-        return demo_p + 11;  // Vanilla Hexen
-    } else {
-        return demo_p + 7;   // Vanilla Heretic
-    }
-}
+
 
 /*
  * xdre private stuff
@@ -246,54 +236,17 @@ bool loadReplay(unsigned char const* demo_p, std::size_t size) {
     }
     std::memcpy(header, demo_p, headerSize);
 
-    // Extract options so the internal engine knows exactly how many players to read
+    // Fetch options cleanly from the C-engine memory after it natively parsed the header
     int opts[28];
     xdre::getOptions(opts);
 
-    if (header[0] >= 200) { // MBF/Boom
-    	opts[1] = header[8] + 1; 
-    	opts[2] = header[9];     
-   	opts[3] = header[10];    
-    	opts[8] = header[11];    
-    	opts[9] = 0;             
-    	opts[9] += header[12] << 0;
-    	opts[9] += header[13] << 1;
-    	opts[9] += header[14] << 2;
-    	opts[9] += header[15] << 3;
-    } else if (header[0] == 109 || header[0] == 111 || header[0] == 106 || header[0] == 110) { // 13-byte Doom
-    	opts[1] = header[1] + 1;
-    	opts[2] = header[2];
-    	opts[3] = header[3];
-    	opts[8] = header[8];     
-    	opts[9] = 0;             
-    	opts[9] += header[9] << 0;
-    	opts[9] += header[10] << 1;
-    	opts[9] += header[11] << 2;
-    	opts[9] += header[12] << 3;
-    } else if (hexen) { // 11-byte Native Hexen
-        opts[1] = header[0] + 1;
-        opts[2] = header[1];
-        opts[3] = header[2];
-        opts[8] = 0; 
-        opts[9] = 0;
-        opts[9] += header[3] << 0;
-        opts[9] += header[4] << 1;
-        opts[9] += header[5] << 2;
-        opts[9] += header[6] << 3;
-        
-        x_setHexenClasses(header[7], header[8], header[9], header[10]);
-    } else { // 7-byte Native Heretic
-    	opts[1] = header[0] + 1;   
-    	opts[2] = header[1];       
-    	opts[3] = header[2];       
-    	opts[8] = 0;               
-    	opts[9] = 1;               
-    	opts[9] += header[4] << 1; 
-    	opts[9] += header[5] << 2; 
-    	opts[9] += header[6] << 3; 
+    // Sync Hexen classes with C-engine memory before options lock!
+    if (hexen) {
+        ::x_setHexenClasses(header[4], header[6], header[8], header[10]);
     }
 
-    x_setPlayers(opts[8], opts[9]);
+    // Use the internal C function to apply options WITHOUT triggering a double-tick!
+    x_changeOptions(opts);
 
     x_clearMapSavepoints();
     x_clearUserSavepoint();
@@ -324,12 +277,10 @@ bool loadReplay(unsigned char const* demo_p, std::size_t size) {
 
 unsigned char const* readTics(unsigned char const* start_p, std::size_t size) {
     unsigned char const* tic_p = start_p;
+    
     bool is_longtics = false;
-
-    if (hexen) {
-        is_longtics = true; // Hexen vanilla is natively longtics
-    } else if (heretic) {
-        is_longtics = (header[3] & 0x10) != 0; 
+    if (hexen || heretic) {
+        is_longtics = (header[3] & 0x10) != 0;
     } else {
         is_longtics = (header[0] == 111 || header[0] >= 214);
     }
@@ -348,30 +299,21 @@ unsigned char const* readTics(unsigned char const* start_p, std::size_t size) {
             ticcmd_t cmd = {};
             cmd.forwardmove = static_cast<signed char>(*tic_p++);
             cmd.sidemove = static_cast<signed char>(*tic_p++);
-            
-            if (hexen || (!heretic && is_longtics)) {
-                // Hexen & Doom Longtics: Little-Endian
-                unsigned char low  = *tic_p++;
-                unsigned char high = *tic_p++;
-                cmd.angleturn = (high << 8) | low;
-            } else if (heretic && is_longtics) {
-                // Heretic Longtics: Big-Endian
-                unsigned char high = *tic_p++;
-                unsigned char low  = *tic_p++;
-                cmd.angleturn = (high << 8) | low;
-            } else {
+
+            // Use the explicit flag and Little-Endian format
+            if (!is_longtics) {
                 cmd.angleturn = (*tic_p++) << 8;
+            } else {
+                unsigned char low  = *tic_p++;
+                unsigned char high = *tic_p++;
+                cmd.angleturn = (high << 8) | low;
             }
-            
+
             cmd.buttons = *tic_p++;
-            
+
             if (heretic || hexen) {
                 cmd.lookfly = *tic_p++;
                 cmd.arti = *tic_p++;
-            }
-            
-            if (hexen) {
-                cmd.inventory = *tic_p++; // The 8th byte!
             }
 
             tics[p].push_back(cmd);
@@ -390,7 +332,7 @@ void makeCmds() {
         } else {
             netcmds[p] = {};
         }
-	x_InjectTiccmd(p, netcmds[p].forwardmove, netcmds[p].sidemove, netcmds[p].angleturn, netcmds[p].buttons, netcmds[p].lookfly, netcmds[p].arti, netcmds[p].inventory);
+	x_InjectTiccmd(p, netcmds[p].forwardmove, netcmds[p].sidemove, netcmds[p].angleturn, netcmds[p].buttons, netcmds[p].lookfly, netcmds[p].arti);
     }
 }
 
@@ -678,8 +620,9 @@ bool bruteForceTics(std::vector<BruteTic>::const_iterator brute_it,
 
 //get header size, for init() and changeOptions()
 int getHeaderSize(void) {
-    if (compatibility_level >= boom_compatibility_compatibility) return 109;
-    return heretic ? 7 : 13;
+    if (hexen) return 19;
+    if (heretic) return 11;
+    return compatibility_level < boom_compatibility_compatibility ? 13 : 109;
 }
 //} //namespace
 
@@ -860,10 +803,10 @@ bool xdre::save(std::FILE* file) {
            iters[3] != ends[3]) {
         for (int p = 0; p < 4; ++p) {
             if (iters[p] != ends[p]) {
-	        x_WriteTiccmd(iters[p]->forwardmove, iters[p]->sidemove, iters[p]->angleturn, iters[p]->buttons, iters[p]->lookfly, iters[p]->arti, iters[p]->inventory, file);
+	        x_WriteTiccmd(iters[p]->forwardmove, iters[p]->sidemove, iters[p]->angleturn, iters[p]->buttons, iters[p]->lookfly, iters[p]->arti, file);
                 ++iters[p];
             } else if(playeringameGet(p))
-                x_WriteTiccmd(0, 0, 0, 0, 0, 0, 0, file);
+                x_WriteTiccmd(0, 0, 0, 0, 0, 0, file);
         }
     }
 
@@ -1069,11 +1012,10 @@ void xdre::changeWeapon(char wpn) {
 }
 
 void xdre::getOptions(int options[]) {
-    x_getOptions(options); // Fetch dynamic engine globals (friction, rng, etc.)
+    x_getOptions(options); 
     
     if (!header) return;
 
-    // Override the volatile variables with the strict starting conditions from the demo header!
     if (header[0] >= 200) { // MBF/Boom format
         options[1] = header[8] + 1; 
         options[2] = header[9];     
@@ -1084,7 +1026,7 @@ void xdre::getOptions(int options[]) {
         options[9] += header[13] << 1;
         options[9] += header[14] << 2;
         options[9] += header[15] << 3;
-    } else if (header[0] == 109 || header[0] == 111 || header[0] == 106 || header[0] == 110) { // 13-byte format
+    } else if (header[0] == 109 || header[0] == 111 || header[0] == 106 || header[0] == 110) { 
         options[1] = header[1] + 1;
         options[2] = header[2];
         options[3] = header[3];
@@ -1094,15 +1036,38 @@ void xdre::getOptions(int options[]) {
         options[9] += header[10] << 1;
         options[9] += header[11] << 2;
         options[9] += header[12] << 3;
-    } else { // 7-byte Native Heretic format
+    } else if (hexen) { // 19-byte Native Hexen format
+        options[1] = header[0] + 1;
+        options[2] = header[1];
+        options[3] = header[2];
+        options[8] = 0;
+        
+        // Extract options from the bitmask at byte 3
+        options[5]  = (header[3] & 0x20) ? 1 : 0;
+        options[27] = (header[3] & 0x10) ? 1 : 0;
+        options[7]  = (header[3] & 0x02) ? 1 : 0;
+        
+        // Reconstruct the playeringame mask
+        options[9] = 0;
+        if (header[3] & 0x01) options[9] |= (1 << 0);
+        if (header[5])        options[9] |= (1 << 1);
+        if (header[7])        options[9] |= (1 << 2);
+        if (header[9])        options[9] |= (1 << 3);
+    } else if (heretic) { // 11-byte Native Heretic format
         options[1] = header[0] + 1;   
         options[2] = header[1];       
         options[3] = header[2];       
         options[8] = 0;               
-        options[9] = 1;               
-        options[9] += header[4] << 1; 
-        options[9] += header[5] << 2; 
-        options[9] += header[6] << 3; 
+        
+        options[5]  = (header[3] & 0x20) ? 1 : 0; 
+        options[27] = (header[3] & 0x10) ? 1 : 0; 
+        options[7]  = (header[3] & 0x02) ? 1 : 0; 
+        
+        options[9] = 0;               
+        if (header[3] & 0x01) options[9] |= (1 << 0); 
+        if (header[4])        options[9] |= (1 << 1); 
+        if (header[5])        options[9] |= (1 << 2); 
+        if (header[6])        options[9] |= (1 << 3); 
     }
 }
 

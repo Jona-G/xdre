@@ -436,6 +436,7 @@ void x_changeOptions(int options[]) {
     monkeys               = options[25];
     x_SetCompatibility(options[26]);
     x_longtics            = options[27];
+    longtics              = x_longtics;
     usedHeader            = true;
 }
 
@@ -454,7 +455,6 @@ unsigned char const* G_ReadDemoHeader(unsigned char const* demo_p, size_t size) 
 void x_initHeader(unsigned char* demo_p) { 
     int i;
 
-    // Force native headers for Raven games regardless of UI complevel settings!
     if (hexen) {
         *demo_p++ = gameskill;
         *demo_p++ = gameepisode;
@@ -468,12 +468,10 @@ void x_initHeader(unsigned char* demo_p) {
 
         *demo_p++ = (PlayerClass[0] > 0) ? PlayerClass[0] - 1 : 0; 
         
-        // Interleave the remaining 3 players supported by XDRE
         for (i = 1; i < 4; i++) {
             *demo_p++ = playeringame[i];
             *demo_p++ = (PlayerClass[i] > 0) ? PlayerClass[i] - 1 : 0; 
         }
-        // Pad the remaining 4 players to match DSDA-Doom's g_maxplayers (8)
         for (i = 4; i < 8; i++) {
             *demo_p++ = 0; // Mask
             *demo_p++ = 0; // Class
@@ -922,7 +920,12 @@ void x_InjectTiccmd(int player_idx, signed char forwardmove, signed char sidemov
     
     players[player_idx].cmd.forwardmove = forwardmove;
     players[player_idx].cmd.sidemove = sidemove;
+
+    if (!longtics) {
+        angleturn = (((angleturn + 128) >> 8) << 8);
+    }
     players[player_idx].cmd.angleturn = angleturn;
+
     players[player_idx].cmd.buttons = buttons;
     players[player_idx].cmd.lookfly = lookfly;
     players[player_idx].cmd.arti = arti;
@@ -1003,7 +1006,7 @@ void x_WriteTiccmd(signed char forwardmove, signed char sidemove, short angletur
     fputc((unsigned char)forwardmove, f);
     fputc((unsigned char)sidemove, f);
 
-    // DSDA-Doom natively uses Little-Endian for longtics, and rounds shorttics with +128
+    // DSDA-Doom natively uses Little-Endian for all longtics
     if (!longtics) {
         fputc((angleturn + 128) >> 8, f);
     } else {
@@ -1063,4 +1066,36 @@ void x_setHexenClasses(int p1, int p2, int p3, int p4) {
         PlayerClass[2] = p3 + 1;
         PlayerClass[3] = p4 + 1;
     }
+}
+
+
+static mobj_t* current_enemy = NULL;
+static int current_sector_idx = 0;
+
+void x_ResetEnemyIterator(void) {
+    current_sector_idx = 0;
+    current_enemy = numsectors > 0 ? sectors[0].thinglist : NULL;
+}
+
+int x_GetNextEnemy(double* x, double* y, double* radius, double* angle_rad) {
+    while (current_sector_idx < numsectors) {
+        while (current_enemy) {
+            mobj_t* mo = current_enemy;
+            current_enemy = mo->snext;
+            
+            // Exclude players, include only alive enemies
+            if (!mo->player && (mo->flags & MF_COUNTKILL) && mo->health > 0) {
+                *x = mo->x / (double)FRACUNIT;
+                *y = mo->y / (double)FRACUNIT;
+                *radius = mo->radius / (double)FRACUNIT;
+                *angle_rad = mo->angle * (3.14159265358979323846 / 2147483648.0);
+                return 1;
+            }
+        }
+        current_sector_idx++;
+        if (current_sector_idx < numsectors) {
+            current_enemy = sectors[current_sector_idx].thinglist;
+        }
+    }
+    return 0;
 }

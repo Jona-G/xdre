@@ -101,6 +101,7 @@ class MapCanvas : public wxPanel {
 public:
     MapCanvas(wxWindow* parent, wxWindowID id, const wxPoint& pos, const wxSize& size);
     bool exaggerateMomentum = true;
+    bool showEnemies = false;
 private:
     void OnPaint(wxPaintEvent& event);
     void OnMouseWheel(wxMouseEvent& event);
@@ -135,7 +136,7 @@ public:
     TiclistCtrl *ticlist;
 
     MapCanvas *mapCanvas = nullptr;
-    wxCheckBox *exaggerateMomCheckbox = nullptr;
+    wxCheckBox *exaggerateMomCheckbox = nullptr, *showEnemiesCheckbox = nullptr;
     wxStaticText *nextPosText = nullptr;
     wxTextCtrl *nextXPosTextCtrl = nullptr, *nextYPosTextCtrl = nullptr;
 

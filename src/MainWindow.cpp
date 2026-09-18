@@ -185,6 +185,25 @@ void MapCanvas::OnPaint(wxPaintEvent& event) {
             dc.DrawLine(cx_p, cy_p, cx_p + (p.momx * scale * momMult), cy_p - (p.momy * scale * momMult)); 
         }
     }
+
+    if (showEnemies) {
+        auto enemies = xdre::getEnemies();
+        dc.SetPen(wxPen(*wxRED, 1));
+        dc.SetBrush(*wxTRANSPARENT_BRUSH);
+        for (const auto& e : enemies) {
+            double cx_e = cx + (e.x - pX) * scale;
+            double cy_e = cy - (e.y - pY) * scale;
+            double er = e.radius * scale;
+            
+            // Draw hitbox
+            dc.DrawRectangle(cx_e - er, cy_e - er, er * 2, er * 2);
+            
+            // Draw facing angle
+            double cos_a = std::cos(e.angle_rad);
+            double sin_a = std::sin(e.angle_rad);
+            dc.DrawLine(cx_e, cy_e, cx_e + (cos_a * er * 1.5), cy_e - (sin_a * er * 1.5));
+        }
+    }
 }
 
 MainWindow::MainWindow(wxWindow* parent, wxWindowID id, wxPoint const& pos, wxSize const& size) {
@@ -375,10 +394,19 @@ MainWindow::MainWindow(wxWindow* parent, wxWindowID id, wxPoint const& pos, wxSi
             mapCanvas->Refresh();
         }
     });
+
+    showEnemiesCheckbox = new wxCheckBox(panel, wxID_ANY, "Show Enemies", wxPoint(700, 360), wxDefaultSize);
+    showEnemiesCheckbox->SetValue(false);
+    showEnemiesCheckbox->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& event) {
+        if (mapCanvas) {
+            mapCanvas->showEnemies = event.IsChecked();
+            mapCanvas->Refresh();
+        }
+    });
     
-    nextPosText = new wxStaticText(panel, wxID_ANY, "Next Pos:", wxPoint(700, 365), wxDefaultSize, 0);
-    nextXPosTextCtrl = new wxTextCtrl(panel, wxID_ANY, "0", wxPoint(770, 363), wxSize(108, 21), wxTE_READONLY|wxTE_RIGHT);
-    nextYPosTextCtrl = new wxTextCtrl(panel, wxID_ANY, "0", wxPoint(890, 363), wxSize(108, 21), wxTE_READONLY|wxTE_RIGHT);
+    nextPosText = new wxStaticText(panel, wxID_ANY, "Next Pos:", wxPoint(700, 385), wxDefaultSize, 0);
+    nextXPosTextCtrl = new wxTextCtrl(panel, wxID_ANY, "0", wxPoint(770, 383), wxSize(108, 21), wxTE_READONLY|wxTE_RIGHT);
+    nextYPosTextCtrl = new wxTextCtrl(panel, wxID_ANY, "0", wxPoint(890, 383), wxSize(108, 21), wxTE_READONLY|wxTE_RIGHT);
 
     menuBar = new wxMenuBar();
 

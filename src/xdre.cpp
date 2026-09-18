@@ -124,7 +124,7 @@ extern "C" {
     void mainDoom(int argc, char** argv);
     void D_Display(void);
     void G_InitNew(int skill, int episode, int map, int prepare);
-    unsigned char const* G_ReadDemoHeader(unsigned char const* demo_p, std::size_t size);
+    unsigned char const* G_ReadDemoHeaderEx(unsigned char const* demo_p, std::size_t size, unsigned int params);
     void G_WriteDemoTiccmd(ticcmd_t const* cmd, FILE* file);
     void G_Ticker(void);
     void I_StartTic(void);
@@ -206,6 +206,7 @@ static unsigned long g_totalCombinations = 1;
 static std::function<void(int)> const* g_progressCallback = nullptr;
 
 void display();
+int getHeaderSize(void);
 bool loadReplay(unsigned char const* demo_p, std::size_t size);
 unsigned char const* readTics(unsigned char const* start_p, std::size_t size);
 void makeCmds();
@@ -219,7 +220,7 @@ void display() {
 }
 
 bool loadReplay(unsigned char const* demo_p, std::size_t size) {
-    unsigned char const* tics_p = G_ReadDemoHeader(demo_p, size);
+    unsigned char const* tics_p = G_ReadDemoHeaderEx(demo_p, size, 3);
     if (!tics_p) return false;
 
     for (size_t i = 0; i + 11 < size; ++i) {
@@ -229,30 +230,20 @@ bool loadReplay(unsigned char const* demo_p, std::size_t size) {
         }
     }
 
-    if (headerSize != (tics_p - demo_p)) {
-        delete[] header;
-        headerSize = tics_p - demo_p;
-        header = new unsigned char [headerSize];
-    }
-    std::memcpy(header, demo_p, headerSize);
-
-    // Fetch options cleanly from the C-engine memory after it natively parsed the header
     int opts[28];
-    xdre::getOptions(opts);
-
-    // Sync Hexen classes with C-engine memory before options lock!
-    if (hexen) {
-        ::x_setHexenClasses(header[4], header[6], header[8], header[10]);
-    }
-
-    // Use the internal C function to apply options WITHOUT triggering a double-tick!
+    x_getOptions(opts);
     x_changeOptions(opts);
+
+    headerSize = getHeaderSize();
+    delete[] header;
+    header = new unsigned char [headerSize];
+    x_initHeader(header);
 
     x_clearMapSavepoints();
     x_clearUserSavepoint();
     for (int p = 0; p < 4; ++p) tics[p].clear();
 
-    unsigned char const* demomarker_p = readTics(tics_p, size - headerSize);
+    unsigned char const* demomarker_p = readTics(tics_p, size - (tics_p - demo_p));
 
     for (int p = 0; p < 4; ++p) nextTic[p] = std::begin(tics[p]);
 
@@ -277,15 +268,7 @@ bool loadReplay(unsigned char const* demo_p, std::size_t size) {
 
 unsigned char const* readTics(unsigned char const* start_p, std::size_t size) {
     unsigned char const* tic_p = start_p;
-    
-    bool is_longtics = false;
-    if (hexen || heretic) {
-        is_longtics = (header[3] & 0x10) != 0;
-    } else {
-        is_longtics = (header[0] == 111 || header[0] >= 214);
-    }
 
-    // Failsafe to prevent infinite loops if no players are active
     bool any_player = false;
     for (int p = 0; p < 4; ++p) {
         if (playeringameGet(p)) any_player = true;
@@ -300,8 +283,8 @@ unsigned char const* readTics(unsigned char const* start_p, std::size_t size) {
             cmd.forwardmove = static_cast<signed char>(*tic_p++);
             cmd.sidemove = static_cast<signed char>(*tic_p++);
 
-            // Use the explicit flag and Little-Endian format
-            if (!is_longtics) {
+            // Mirror the engine's Native Little-Endian structure perfectly
+            if (!longtics) {
                 cmd.angleturn = (*tic_p++) << 8;
             } else {
                 unsigned char low  = *tic_p++;
@@ -416,7 +399,7 @@ void goBack(int numTics) {
 
 	int saved_comp = compatibility_level;
 	int saved_display = displayplayer;
-        G_ReadDemoHeader(header, headerSize);
+        G_ReadDemoHeaderEx(header, headerSize, 2);
         compatibility_level = saved_comp;
 
         for (int p = 0; p < 4; ++p) {
@@ -491,7 +474,7 @@ bool bruteForceTics(std::vector<BruteTic>::const_iterator brute_it,
             gametic = 0;
 
             int saved_comp = compatibility_level;
-            G_ReadDemoHeader(header, headerSize);
+            G_ReadDemoHeaderEx(header, headerSize, 2);
             compatibility_level = saved_comp;
 
             for (int p = 0; p < 4; ++p) {
@@ -709,7 +692,7 @@ bool xdre::bruteForce(std::vector<BruteTic> bruteTics,
     gametic = 0;
 
     int saved_comp = compatibility_level;
-    G_ReadDemoHeader(header, headerSize);
+    G_ReadDemoHeaderEx(header, headerSize, 2);
     compatibility_level = saved_comp;
 
     for (int p = 0; p < 4; ++p) {
@@ -932,7 +915,7 @@ void xdre::hardReset() {
     gametic = 0;
     int saved_comp = compatibility_level;
     int saved_display = displayplayer;
-    G_ReadDemoHeader(header, headerSize);
+    G_ReadDemoHeaderEx(header, headerSize, 2);
     compatibility_level = saved_comp;
 
     for (int p = 0; p < 4; ++p) {
@@ -1026,7 +1009,7 @@ void xdre::getOptions(int options[]) {
         options[9] += header[13] << 1;
         options[9] += header[14] << 2;
         options[9] += header[15] << 3;
-    } else if (header[0] == 109 || header[0] == 111 || header[0] == 106 || header[0] == 110) { 
+    } else if (header[0] == 109 || header[0] == 111 || header[0] == 106 || header[0] == 110) { // 13-byte format
         options[1] = header[1] + 1;
         options[2] = header[2];
         options[3] = header[3];
@@ -1042,12 +1025,10 @@ void xdre::getOptions(int options[]) {
         options[3] = header[2];
         options[8] = 0;
         
-        // Extract options from the bitmask at byte 3
         options[5]  = (header[3] & 0x20) ? 1 : 0;
         options[27] = (header[3] & 0x10) ? 1 : 0;
         options[7]  = (header[3] & 0x02) ? 1 : 0;
         
-        // Reconstruct the playeringame mask
         options[9] = 0;
         if (header[3] & 0x01) options[9] |= (1 << 0);
         if (header[5])        options[9] |= (1 << 1);
@@ -1558,10 +1539,14 @@ void xdre::getHexenClasses(int classes[4]) {
 }
 
 void xdre::changeHexenClasses(int classes[4]) {
-    if (hexen && header) {
-        for (int i=0; i<4; i++) header[7+i] = classes[i];
+    if (hexen) {
         ::x_setHexenClasses(classes[0], classes[1], classes[2], classes[3]);
-
+        
+        headerSize = getHeaderSize();
+        delete[] header;
+        header = new unsigned char [headerSize];
+        x_initHeader(header);
+        
         goBack(0);
         display();
     }
@@ -1580,6 +1565,18 @@ std::vector<xdre::PlayerMapData> xdre::getPlayers() {
         if (x_GetPlayerInfo(i, &x, &y, &mx, &my, &rad, &ang)) {
             res.push_back({x, y, mx, my, rad, ang});
         }
+    }
+    return res;
+}
+
+std::vector<xdre::EnemyMapData> xdre::getEnemies() {
+    std::vector<xdre::EnemyMapData> res;
+    if (gamestate != GS_LEVEL) return res;
+    
+    ::x_ResetEnemyIterator();
+    double x, y, rad, ang;
+    while (::x_GetNextEnemy(&x, &y, &rad, &ang)) {
+        res.push_back({x, y, rad, ang});
     }
     return res;
 }

@@ -164,6 +164,11 @@ namespace xdre {
     };
     std::vector<PlayerMapData> getPlayers();
 
+    struct EnemyMapData {
+        double x, y, radius, angle_rad;
+    };
+    std::vector<EnemyMapData> getEnemies();
+
     std::vector<LineDefCoords> getMapLines();
     bool isLevelActive();
     void changeArti(char arti);

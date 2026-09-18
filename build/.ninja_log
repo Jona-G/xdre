@@ -794,3 +794,17 @@
 28	2233	8114274712919339	CMakeFiles/xdre.dir/src/xdre.cpp.obj	b46960c5940f169d
 17	363	8114275225553443	CMakeFiles/xdre.dir/src/cstuff.c.obj	959ed31107af6010
 364	765	8114275229025326	xdre.exe	d1b3bef238719158
+25	1750	8114347881050431	CMakeFiles/xdre.dir/src/cstuff.c.obj	959ed31107af6010
+17	1783	8114349492706712	CMakeFiles/xdre.dir/src/xdre.cpp.obj	b46960c5940f169d
+1783	3556	8114349510368147	xdre.exe	d1b3bef238719158
+93	436	8114361865425783	CMakeFiles/xdre.dir/src/cstuff.c.obj	959ed31107af6010
+54	3499	8114361865033144	CMakeFiles/xdre.dir/src/KeysDialog.cpp.obj	4d2fe719008a30ba
+64	2306	8114362137364964	CMakeFiles/xdre.dir/src/TiclistCtrl.cpp.obj	9fca2de18f8263d9
+83	2665	8114362137550022	CMakeFiles/xdre.dir/src/xdre.cpp.obj	b46960c5940f169d
+51	3064	8114362137225326	CMakeFiles/xdre.dir/src/SqueezeDialog.cpp.obj	d8ec701254ff5e52
+26	3071	8114362136976804	CMakeFiles/xdre.dir/src/GridScannerDialog.cpp.obj	dce906db338ea5ce
+75	3116	8114362137458573	CMakeFiles/xdre.dir/src/mainStuff.cpp.obj	4a2176a3be0d03cd
+32	4444	8114362137033248	CMakeFiles/xdre.dir/src/HeaderDialog.cpp.obj	28256f4f3d1eeec3
+16	4485	8114362136869645	CMakeFiles/xdre.dir/src/BruteDialog.cpp.obj	f19f8e5071cb0e27
+44	5712	8114362137169112	CMakeFiles/xdre.dir/src/MainWindow.cpp.obj	6251fedd56a2215
+5712	6160	8114362193849507	xdre.exe	d1b3bef238719158

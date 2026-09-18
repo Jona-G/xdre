@@ -100,6 +100,8 @@ void x_Ticker(void);
 void x_WriteTiccmd(signed char forwardmove, signed char sidemove, short angleturn, unsigned char buttons, unsigned char lookfly, unsigned char arti, void* file);
 int x_GetPlayerInfo(int idx, double* x, double* y, double* momx, double* momy, double* radius, double* angle_rad);
 void x_setHexenClasses(int p1, int p2, int p3, int p4);
+void x_ResetEnemyIterator(void);
+int x_GetNextEnemy(double* x, double* y, double* radius, double* angle_rad);
 
 #endif // __CSTUFF_H
 

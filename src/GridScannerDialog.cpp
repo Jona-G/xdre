@@ -7,6 +7,7 @@
 #include <wx/image.h>
 #include <algorithm>
 #include <cmath>
+#include <chrono>
 
 BEGIN_EVENT_TABLE(GridScannerDialog, wxDialog)
 END_EVENT_TABLE()
@@ -218,9 +219,15 @@ void GridScannerDialog::OnScanClick(wxCommandEvent& event) {
     hasData = false;
     mapCanvas->Refresh();
 
+    // Throttle UI rendering and event processing to every 50ms to prevent freezing
+    auto lastYieldTime = std::chrono::steady_clock::now();
     auto progressCb = [&](size_t checks) {
-        resultsOutput->SetValue(wxString::Format("Scanning... %zu coordinates tested.", checks));
-        wxYield(); 
+        auto currentTime = std::chrono::steady_clock::now();
+        if (std::chrono::duration_cast<std::chrono::milliseconds>(currentTime - lastYieldTime).count() > 50) {
+            resultsOutput->SetValue(wxString::Format("Scanning... %zu coordinates tested.", checks));
+            wxYield(); 
+            lastYieldTime = currentTime;
+        }
     };
 
     auto resultsData = xdre::runUseGridScanner(startX, endX, startY, endY, step, g_lastStopOnFirst, abortScan, progressCb);
@@ -244,38 +251,32 @@ void GridScannerDialog::OnScanClick(wxCommandEvent& event) {
         double startY = lastScanResults[0].second;
         double lastY = startY;
         
-        // Use 10% of the step as a safe epsilon margin to prevent floating-point rounding errors from breaking the chain
+        // Use 10% of the step as a safe epsilon margin
         double epsilon = step * 0.1; 
         
         for (size_t i = 1; i < lastScanResults.size(); ++i) {
             double x = lastScanResults[i].first;
             double y = lastScanResults[i].second;
             
-            // If we are on the same X line, and the Y distance is exactly one step away, it is contiguous
             if (std::abs(x - currentX) < epsilon && std::abs(y - lastY - step) < epsilon) {
                 lastY = y;
             } else {
-                // The contiguous chain broke. Print the previous chain.
                 if (std::abs(startY - lastY) < epsilon) {
-                    // Single isolated coordinate
-                    resultsOutput->AppendText(wxString::Format("[%.4f, %.4f]\n", currentX, startY));
+                    resultsOutput->AppendText(wxString::Format("[%.6f, %.6f]\n", currentX, startY));
                 } else {
-                    // Ranged coordinates
-                    resultsOutput->AppendText(wxString::Format("[%.4f, %.4f:%.4f]\n", currentX, startY, lastY));
+                    resultsOutput->AppendText(wxString::Format("[%.6f, %.6f:%.6f]\n", currentX, startY, lastY));
                 }
-                
-                // Start a new chain
                 currentX = x;
                 startY = y;
                 lastY = y;
             }
         }
         
-        // Always flush the final chain at the end of the loop
+        // Flush the final chain
         if (std::abs(startY - lastY) < epsilon) {
-            resultsOutput->AppendText(wxString::Format("[%.4f, %.4f]\n", currentX, startY));
+            resultsOutput->AppendText(wxString::Format("[%.6f, %.6f]\n", currentX, startY));
         } else {
-            resultsOutput->AppendText(wxString::Format("[%.4f, %.4f:%.4f]\n", currentX, startY, lastY));
+            resultsOutput->AppendText(wxString::Format("[%.6f, %.6f:%.6f]\n", currentX, startY, lastY));
         }
     }
 

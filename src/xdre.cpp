@@ -1394,10 +1394,6 @@ std::pair<size_t, std::vector<std::pair<double, double>>> xdre::runUseGridScanne
         return {totalChecks, successfulCoords};
     }
 
-    // Save the pristine game state
-    x_setSavepoint(1);
-    int currentTic = gametic;
-
     double actualStartX = std::min(startX, endX);
     double actualEndX = std::max(startX, endX);
     double actualStartY = std::min(startY, endY);
@@ -1412,16 +1408,17 @@ std::pair<size_t, std::vector<std::pair<double, double>>> xdre::runUseGridScanne
             if (x_TestUseAt(x, y) == 1) {
                 successfulCoords.push_back({x, y});
                 
-                // Fix: Pass currentTic + 1 so x_getSavepointIndex evaluates X < X+1 (true)
-                x_loadSavepoint(currentTic + 1);
+                // A successful use mutates the map state! 
+                // We MUST force a clean timeline rewind to safely test the next coordinate.
+                ::goBack(0);
 
                 if (stopOnFirst) {
                     break;
                 }
             }
 
-            // Report progress every 10,000 checks
-            if (progressCallback && (totalChecks % 10000 == 0)) {
+            // Call the callback frequently so the UI thread can yield based on time
+            if (progressCallback && (totalChecks % 100 == 0)) {
                 progressCallback(totalChecks);
             }
         }
@@ -1431,8 +1428,8 @@ std::pair<size_t, std::vector<std::pair<double, double>>> xdre::runUseGridScanne
         }
     }
 
-    // Unconditionally restore the state at the end to wipe away any RNG/Blockmap leaks
-    x_loadSavepoint(currentTic + 1);
+    // Unconditionally restore the state at the end to wipe away any RNG leaks
+    ::goBack(0);
 
     return {totalChecks, successfulCoords};
 }

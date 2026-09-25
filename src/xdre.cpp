@@ -34,6 +34,7 @@
  * Description: controls the program.
 */
 
+#include <wx/string.h>
 #include <vector>
 #include <cstring>
 #include <algorithm>
@@ -42,6 +43,7 @@
 #include <utility>
 #include <sstream>
 #include <cstdlib>
+#include <chrono>
 #include "xdre.hpp"
 #include "SDL.h"
 #include "SDL_mouse.h"
@@ -177,6 +179,8 @@ extern "C" {
     int xLineId;
     int xLineCrossed;
     int xLineVertexes[2][2];
+
+    void SV_Init(void);
 } //extern "C"
 
 
@@ -253,7 +257,6 @@ bool loadReplay(unsigned char const* demo_p, std::size_t size) {
     // Force Map Initialization
     G_InitNew(opts[1] - 1, opts[2], opts[3], 0);
 
-    extern int wipegamestate;
     wipegamestate = gamestate;
     ST_Start();
     HU_Start();
@@ -459,29 +462,45 @@ bool bruteForceTics(std::vector<BruteTic>::const_iterator brute_it,
 
     int gameticOnEnter = gametic;
     auto bruteLoad = [gameticOnEnter, bruteForward]() {
-        if (gametic == gameticOnEnter) {
-            return;
+    if (gametic == gameticOnEnter) {
+        return;
+    }
+    int oldTic = gametic;
+    if (!x_loadSavepoint(gametic + 1)) {
+        // Advance the iterator securely to match the new gametic state
+        nextTic[displayplayer] = std::begin(tics[displayplayer]);
+        int safeAdvance = std::min((int)tics[displayplayer].size(), gametic);
+        std::advance(nextTic[displayplayer], safeAdvance);
+    
+        bruteForward(gameticOnEnter - gametic);
+    } else {
+        // Total Failsafe: Hard reset the map
+        x_clearMapSavepoints();
+        x_clearUserSavepoint();
+        if (hexen) SV_Init();
+
+        gametic = 0;
+
+        int saved_comp = compatibility_level;
+        G_ReadDemoHeaderEx(header, headerSize, 2);
+        compatibility_level = saved_comp;
+
+        for (int p = 0; p < 4; ++p) {
+            nextTic[p] = std::begin(tics[p]);
         }
-        int oldTic = gametic;
-        if (!x_loadSavepoint(gametic + 1)) {
-            // Safely recalculate the iterator position
-            nextTic[displayplayer] = std::begin(tics[displayplayer]);
-            int safeAdvance = std::min((int)tics[displayplayer].size(), gametic);
-            std::advance(nextTic[displayplayer], safeAdvance);
+
+        int opts[28];
+        xdre::getOptions(opts);
+        G_InitNew(opts[1] - 1, opts[2], opts[3], 0);
         
-            bruteForward(gameticOnEnter - gametic);
-        } else {
-            gametic = 0;
+        wipegamestate = gamestate;
+        ST_Start();
+        HU_Start();
+        x_setSavepoint(1);
 
-            int saved_comp = compatibility_level;
-            G_ReadDemoHeaderEx(header, headerSize, 2);
-            compatibility_level = saved_comp;
-
-            for (int p = 0; p < 4; ++p) {
-                nextTic[p] = std::begin(tics[p]);
-            }
-        }
-    };
+        bruteForward(gameticOnEnter);
+    }
+};
 
     auto const& bruteTic = *brute_it;
 
@@ -561,16 +580,21 @@ bool bruteForceTics(std::vector<BruteTic>::const_iterator brute_it,
                                 return false;
                             }
 			} else {
-                            bruteForward(bruteCheck.tic - gametic + 1);
-                            
-                            // Progress tracking
-                            g_currentCombination++;
-                            if (g_progressCallback && (*g_progressCallback) && (g_currentCombination % 1000 == 0)) {
-                                int percent = (g_totalCombinations > 0) ? (g_currentCombination * 100 / g_totalCombinations) : 0;
-                                (*g_progressCallback)(percent);
-                            }
+                    bruteForward(bruteCheck.tic - gametic + 1);
+                    
+                    // Progress tracking using Chrono throttle!
+                    static auto lastYieldTime = std::chrono::steady_clock::now();
+                    g_currentCombination++;
+                    if (g_progressCallback && (*g_progressCallback)) {
+                        auto currentTime = std::chrono::steady_clock::now();
+                        if (std::chrono::duration_cast<std::chrono::milliseconds>(currentTime - lastYieldTime).count() > 50) {
+                            int percent = (g_totalCombinations > 0) ? (g_currentCombination * 100 / g_totalCombinations) : 0;
+                            (*g_progressCallback)(percent);
+                            lastYieldTime = currentTime;
+                        }
+                    }
 
-                            if (bruteCheckDone(bruteCheck)) {
+                    	    if (bruteCheckDone(bruteCheck)) {
                                 return true;
                             } else {
                                 // Record input combination if it yielded a better distance score
@@ -684,28 +708,38 @@ bool xdre::bruteForce(std::vector<BruteTic> bruteTics,
         g_totalCombinations *= bt.turnCmds.size() * bt.runCmds.size() * bt.strafeCmds.size() * fLen * uLen;
     }
     g_currentCombination = 0;
-    g_progressCallback = &progressCallback;
+g_progressCallback = &progressCallback;
 
-    x_clearMapSavepoints();
-    x_clearUserSavepoint();
+x_clearMapSavepoints();
+x_clearUserSavepoint();
+if (hexen) SV_Init();
 
-    gametic = 0;
+gametic = 0;
 
-    int saved_comp = compatibility_level;
-    G_ReadDemoHeaderEx(header, headerSize, 2);
-    compatibility_level = saved_comp;
+int saved_comp = compatibility_level;
+G_ReadDemoHeaderEx(header, headerSize, 2);
+compatibility_level = saved_comp;
 
-    for (int p = 0; p < 4; ++p) {
-        nextTic[p] = std::begin(tics[p]);
-    }
+for (int p = 0; p < 4; ++p) {
+    nextTic[p] = std::begin(tics[p]);
+}
 
-    int destSavepoint = bruteStart;
-    while (destSavepoint-- > 0) {
-        makeCmds();
-        //G_Ticker();
-	x_Ticker();
-        ++gametic;
-    }
+// Forcefully reload the map so the player isn't stuck in a future state!
+int opts[28];
+xdre::getOptions(opts);
+G_InitNew(opts[1] - 1, opts[2], opts[3], 0);
+
+wipegamestate = gamestate;
+ST_Start();
+HU_Start();
+x_setSavepoint(1);
+
+int destSavepoint = bruteStart;
+while (destSavepoint-- > 0) {
+    makeCmds();
+    x_Ticker();
+    ++gametic;
+}
 
     if (gametic > 0) {
         if (gamestate == GS_LEVEL) {
@@ -1576,4 +1610,23 @@ std::vector<xdre::EnemyMapData> xdre::getEnemies() {
         res.push_back({x, y, rad, ang});
     }
     return res;
+}
+
+int xdre::getMaxInterceptCount() {
+    return ::x_getMaxInterceptCount();
+}
+
+std::vector<std::string> xdre::getInterceptData() {
+    std::vector<std::string> data;
+    int count = ::x_getInterceptCount();
+    for (int i = 0; i < count; ++i) {
+        int type; double x, y;
+        ::x_getInterceptData(i, &type, &x, &y);
+        data.push_back(wxString::Format("Type %d at [%.2f, %.2f]", type, x, y).ToStdString());
+    }
+    return data;
+}
+
+void xdre::getMaxInterceptCoords(double& x, double& y) {
+    ::x_getMaxInterceptCoords(&x, &y);
 }

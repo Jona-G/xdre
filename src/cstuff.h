@@ -42,6 +42,16 @@
 
 extern int M_CheckParm(const char *check);
 
+extern int g_MaxInterceptCount;
+extern int g_InterceptedThingsCount;
+extern void* g_InterceptedThings[256];
+
+void x_resetIntercepts(void);
+int x_getMaxInterceptCount(void);
+int x_getInterceptCount(void);
+void x_getInterceptData(int index, int* type, double* x, double* y);
+void x_getMaxInterceptCoords(double* x, double* y);
+
 int playeringameGet(int plr); //get
 void playeringameSet(int plr, int val); //set
 //-1 refreshes current line/sector/thing

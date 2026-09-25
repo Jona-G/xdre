@@ -403,6 +403,13 @@ MainWindow::MainWindow(wxWindow* parent, wxWindowID id, wxPoint const& pos, wxSi
             mapCanvas->Refresh();
         }
     });
+
+    interceptCountText = new wxStaticText(panel, wxID_ANY, "Max Intercepts: 0", wxPoint(700, 420), wxDefaultSize, 0);
+
+    interceptSourceLabel = new wxStaticText(panel, wxID_ANY, "Src:", wxPoint(700, 442), wxDefaultSize, 0);
+    interceptSourceTextCtrl = new wxTextCtrl(panel, wxID_ANY, "-", wxPoint(730, 440), wxSize(170, 21), wxTE_READONLY|wxTE_RIGHT);
+
+    interceptListBox = new wxListBox(panel, wxID_ANY, wxPoint(700, 465), wxSize(200, 75));
     
     nextPosText = new wxStaticText(panel, wxID_ANY, "Next Pos:", wxPoint(700, 385), wxDefaultSize, 0);
     nextXPosTextCtrl = new wxTextCtrl(panel, wxID_ANY, "0", wxPoint(770, 383), wxSize(108, 21), wxTE_READONLY|wxTE_RIGHT);
@@ -641,6 +648,23 @@ void MainWindow::RS() { //RefreshStuff
             thingSightTextCtrl->ChangeValue(xdre::getThingInfo(8) == 1.0 ? "Yes" : "No");
         }
     }
+
+    if (interceptCountText && interceptListBox && interceptSourceTextCtrl) {
+       interceptCountText->SetLabel(wxString::Format("Max Intercepts: %d", xdre::getMaxInterceptCount()));
+     
+       if (xdre::getMaxInterceptCount() > 0) {
+           double srcX, srcY;
+           xdre::getMaxInterceptCoords(srcX, srcY);
+           interceptSourceTextCtrl->ChangeValue(wxString::Format("%.6f, %.6f", srcX, srcY));
+       } else {
+           interceptSourceTextCtrl->ChangeValue("-");
+       }
+
+       interceptListBox->Clear();
+       for (const auto& item : xdre::getInterceptData()) {
+           interceptListBox->Append(item);
+       }
+ }
 
     generalRNGIndexTextCtrl         ->ChangeValue(wxString::FromCDouble(xdre::getRngIndex()));
     generalPlayerAngleTextCtrl      ->ChangeValue(wxString::FromCDouble(xdre::getAngle(0)));

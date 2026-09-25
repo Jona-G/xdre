@@ -51,6 +51,7 @@
 #include <wx/combobox.h>
 #include <wx/button.h>
 #include <wx/fileconf.h>
+#include <wx/listbox.h>
 
 enum class XCmd {
     //commands without value, let exit be last of these
@@ -139,6 +140,11 @@ public:
     wxCheckBox *exaggerateMomCheckbox = nullptr, *showEnemiesCheckbox = nullptr;
     wxStaticText *nextPosText = nullptr;
     wxTextCtrl *nextXPosTextCtrl = nullptr, *nextYPosTextCtrl = nullptr;
+
+    wxStaticText* interceptCountText = nullptr;
+    wxListBox* interceptListBox = nullptr;
+    wxStaticText* interceptSourceLabel = nullptr;
+    wxTextCtrl* interceptSourceTextCtrl = nullptr;
 
     //Linedef Tracking
     wxStaticBox *linedefBox;

@@ -115,6 +115,10 @@ BruteDialog::BruteDialog(wxWindow* parent, wxWindowID id, const wxPoint& pos, co
     thingIdText = new wxStaticText(panel, wxID_ANY, "Thing ID:", wxPoint(260, 259), wxDefaultSize, 0);
     thingInput  = new wxTextCtrl(panel, wxID_ANY, "0", wxPoint(330, 256), wxSize(80, 21), wxTE_RIGHT, wxIntegerValidator<unsigned int>());
 
+    interceptToggle = new wxToggleButton(panel, wxID_ANY, "Intercepts", wxPoint(180, 282),  wxSize(72, 21));
+    interceptChoice = new wxChoice(panel, wxID_ANY, wxPoint(258, 282), wxSize(64, 21), wxArrayString{"=", ">=", ">", "<=", "<", "Range"}, 0, wxDefaultValidator);
+    interceptChoice->SetSelection(0);
+    interceptInput  = new wxTextCtrl(panel, wxID_ANY, "0", wxPoint(330, 282), wxSize(80, 21), wxTE_RIGHT);
 
     useText = new wxStaticText(panel, wxID_ANY, "Use", wxPoint(180, 284));
     useCheckBox = new wxCheckBox(panel, wxID_ANY, "", wxPoint(232, 284), wxDefaultSize, wxALIGN_RIGHT);
@@ -432,16 +436,38 @@ BruteCheck BruteDialog::CreateBruteCheck() {
         }
     } else {check.speedFunc = [](double val){return true;};}
 
-    if (thingToggle->GetValue()) {
-        long thingId = 0;
-        thingInput->GetValue().ToLong(&thingId);
-        check.thingFunc = [thingId]() {
+    bool hasThing = thingToggle->GetValue();
+    long thingId = 0;
+    if (hasThing) thingInput->GetValue().ToLong(&thingId);
+
+    // Extract Intercept values here so they are available for both the boolean check and the scoreFunc
+    bool hasIntercepts = interceptToggle->GetValue(); 
+    double minIntercepts = 0, maxIntercepts = 0; 
+    if (hasIntercepts) parseInput(interceptInput->GetValue(), minIntercepts, maxIntercepts); 
+    int choiceIntercepts = hasIntercepts ? interceptChoice->GetSelection() : 0;
+
+    check.thingFunc = [hasThing, thingId, hasIntercepts, minIntercepts, maxIntercepts, choiceIntercepts]() {
+        // 1. Evaluate original Thing Pickup logic if active
+        if (hasThing) {
             xdre::setThingCheck(thingId);
-            return (xdre::getThingInfo(3) == 0.0); // Radius 0 means it was successfully removed from the map!
-        };
-    } else {
-        check.thingFunc = [](){ return true; };
-    }
+            if (xdre::getThingInfo(3) != 0.0) return false;
+        }
+        
+        // 2. Evaluate Intercept absolute pass/fail if active
+        if (hasIntercepts) {
+            double current = static_cast<double>(xdre::getMaxInterceptCount());
+            switch (choiceIntercepts) {
+                case 0: if (current != minIntercepts) return false; break; // =
+                case 1: if (current < minIntercepts) return false; break;  // >=
+                case 2: if (current <= minIntercepts) return false; break; // >
+                case 3: if (current > minIntercepts) return false; break;  // <=
+                case 4: if (current >= minIntercepts) return false; break; // <
+                case 5: if (current < minIntercepts || current > maxIntercepts) return false; break; // Range
+            }
+        }
+        
+        return true;
+    };
 
     check.use = useCheckBox->GetValue();
 
@@ -457,7 +483,6 @@ BruteCheck BruteDialog::CreateBruteCheck() {
     // Also track boolean toggles to enforce strict checks
     bool hasRng = rngToggle->GetValue();
     bool hasUse = useCheckBox->GetValue();
-    bool hasThing = thingToggle->GetValue();
 
     auto calcDiff = [](double current, double targetMin, double targetMax, int choice) -> double {
         switch (choice) {
@@ -490,7 +515,9 @@ BruteCheck BruteDialog::CreateBruteCheck() {
         if (hasYMom) penalty += calcDiff(xdre::getYMom(), minYMom, maxYMom, choiceYMom);
         if (hasSpeed) penalty += calcDiff(xdre::getDistanceMoved(), minSpeed, maxSpeed, choiceSpeed);
         if (hasDamage) penalty += calcDiff(xdre::getDoneDamage(), minDamage, maxDamage, choiceDamage);
-        
+
+        if (hasIntercepts) penalty += calcDiff(static_cast<double>(xdre::getMaxInterceptCount()), minIntercepts, maxIntercepts, choiceIntercepts);
+
         return penalty;
     };
 

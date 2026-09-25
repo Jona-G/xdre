@@ -62,9 +62,9 @@ class BruteDialog: public wxDialog, public wxThreadHelper {
         wxPanel* panel;
         wxStaticText *useText, *onTicText, *ticText, *runText, *strafeText, *automaticRangeSizeText, *avoidTurboText, *workingText, *thingIdText;
         wxCheckBox *useCheckBox;
-        wxToggleButton *rngToggle, *damageToggle, *xPosToggle, *yPosToggle, *zPosToggle, *xMomToggle, *yMomToggle, *speedToggle, *thingToggle;
-        wxChoice *rngChoice, *damageChoice, *xPosChoice, *yPosChoice, *zPosChoice, *xMomChoice, *yMomChoice, *speedChoice, *linedefChoice, *rangeSizeChoice;
-        wxTextCtrl *rngInput, *damageInput, *xPosInput, *yPosInput, *zPosInput, *xMomInput, *yMomInput, *speedInput, *runCmdInput, *strafeCmdInput, *turnCmdInput, *bruteTicInput, *checkTicInput, *linedefInput, *thingInput;
+        wxToggleButton *rngToggle, *damageToggle, *xPosToggle, *yPosToggle, *zPosToggle, *xMomToggle, *yMomToggle, *speedToggle, *thingToggle, *interceptToggle;
+        wxChoice *rngChoice, *damageChoice, *xPosChoice, *yPosChoice, *zPosChoice, *xMomChoice, *yMomChoice, *speedChoice, *linedefChoice, *rangeSizeChoice, *interceptChoice;
+        wxTextCtrl *rngInput, *damageInput, *xPosInput, *yPosInput, *zPosInput, *xMomInput, *yMomInput, *speedInput, *runCmdInput, *strafeCmdInput, *turnCmdInput, *bruteTicInput, *checkTicInput, *linedefInput, *thingInput, *interceptInput;
         wxButton *startButton, *cancelButton, *addButton, *removeButton, *turnAngleButton, *helpButton, *autoBruteRangeButton;
         wxRadioBox *fireRadioBox, *useRadioBox;
         wxStaticBox *ticsToBruteForceBox, *checksBox;

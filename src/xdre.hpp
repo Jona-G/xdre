@@ -178,6 +178,10 @@ namespace xdre {
     void getHexenClasses(int classes[4]);
     void changeHexenClasses(int classes[4]);
 
+    int getMaxInterceptCount();
+    std::vector<std::string> getInterceptData();
+    void getMaxInterceptCoords(double& x, double& y);
+
     struct GlideSolution {
         bool found;
         double req_momx;

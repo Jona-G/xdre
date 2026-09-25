@@ -510,7 +510,10 @@ void x_initHeader(unsigned char* demo_p) {
             case prboom_4_compatibility: v = 212; break;
             case prboom_5_compatibility: v = 213; break;
             case prboom_6_compatibility: v = 214; longtics = 1; break;
-            default: I_Error("x_initHeader: PrBoom compatibility level unrecognised?");
+            default: 
+                v = 214; 
+                longtics = 1; 
+                break;
         }
         *demo_p++ = v;
         *demo_p++ = 0x1d;
@@ -540,7 +543,10 @@ void x_initHeader(unsigned char* demo_p) {
             case boom_compatibility_compatibility: v = 202, c = 1; break;
             case boom_201_compatibility: v = 201; c = 0; break;
             case boom_202_compatibility: v = 202, c = 0; break;
-            default: I_Error("x_initHeader: Boom compatibility level unrecognised?");
+            default: 
+                v = 202; 
+                c = 0; 
+                break;
         }
         *demo_p++ = v;
         *demo_p++ = 0x1d;
@@ -639,10 +645,15 @@ int x_getSavepointTic(int dest) {
     return savepoints[index].tic;
 }
 
-int x_setSavepoint(int isUserSave) {
-    return 0;
+extern void P_InitSaveBuffer(void);
+extern void P_FreeSaveBuffer(void);
+extern void dsda_ArchiveAll(void);
+extern void dsda_UnArchiveAll(void);
+extern void G_AfterLoad(void);
+extern byte* savebuffer;
+extern byte* save_p;
 
-    /*
+int x_setSavepoint(int isUserSave) {
     int map = gamemap;
 
     if (map < 0 || map > MAXSSP-1 || gamestate != GS_LEVEL || gameaction != ga_nothing)
@@ -656,147 +667,72 @@ int x_setSavepoint(int isUserSave) {
         savepoints[map].save = NULL;
     }
 
-    //savepoints[map].save = malloc(savegamesize);
-    savepoints[map].save = malloc(8388608);
+    P_InitSaveBuffer();
+
+    // Store minimum viable parameters to securely reload the map
+    *save_p++ = gameskill;
+    *save_p++ = gameepisode;
+    *save_p++ = gamemap;
+
+    memcpy(save_p, &leveltime, sizeof(leveltime)); save_p += sizeof(leveltime);
+    memcpy(save_p, &totalleveltimes, sizeof(totalleveltimes)); save_p += sizeof(totalleveltimes);
+    *save_p++ = (gametic - basetic) & 255;
+
+    // Dump DSDA-Doom's entire map state into the memory buffer
+    dsda_ArchiveAll();
+    
+    *save_p++ = 0xe6;
+
+    // Cache the buffer
+    size_t size = save_p - savebuffer;
+    savepoints[map].save = malloc(size);
+    memcpy(savepoints[map].save, savebuffer, size);
     savepoints[map].tic = gametic;
-    save_p = savebuffer = savepoints[map].save;
 
-
-    // do save
-    {
-        int i;
-        *save_p++ = compatibility_level;
-
-        *save_p++ = gameskill;
-        *save_p++ = gameepisode;
-        *save_p++ = gamemap;
-
-        for (i = 0; i < MAXPLAYERS; ++i) {
-            *save_p++ = playeringame[i];
-        }
-
-        for (; i < MIN_MAXPLAYERS; ++i) {
-            *save_p++ = 0;
-        }
-
-        *save_p++ = idmusnum;
-
-        save_p = G_WriteOptions(save_p);
-
-        memcpy(save_p, &leveltime, sizeof leveltime);
-        save_p += sizeof leveltime;
-
-        memcpy(save_p, &totalleveltimes, sizeof totalleveltimes);
-        save_p += sizeof totalleveltimes;
-
-        *save_p++ = (gametic - basetic) & 255;
-
-        //Z_CheckHeap();
-        P_ArchivePlayers();
-        //Z_CheckHeap();
-
-        P_ThinkerToIndex();
-
-        P_ArchiveWorld();
-        //Z_CheckHeap();
-        P_ArchiveThinkers();
-        //Z_CheckHeap();
-        //P_ArchiveSpecials();
-
-        P_IndexToThinker();
-
-        P_ArchiveRNG();
-        //Z_CheckHeap();
-        P_ArchiveMap();
-
-        *save_p++ = 0xe6;
-
-        //Z_CheckHeap();
-    }
-    // done
-
-
-    savepoints[map].save = savebuffer; //incase checksavegame reallocated savebuffer
+    P_FreeSaveBuffer();
     save_p = savebuffer = NULL;
     return 0;
-    */
-
 }
 
-//modified G_DoLoadGame
 int x_loadSavepoint(int dest) {
-    int i;
-    int map;
-    save_p = NULL;
-    map = x_getSavepointIndex(dest);
+    int map = x_getSavepointIndex(dest);
 
-    if (map < 0)
+    if (map < 0 || !savepoints[map].save)
         return 1;
 
     if (map != 0)
         x_clearUserSavepoint();
 
-    save_p = savepoints[map].save;
+    // Point the engine's read pointer directly at our cached memory buffer!
+    savebuffer = savepoints[map].save;
+    save_p = savebuffer;
+    
     gametic = savepoints[map].tic;
-
     gameaction = ga_nothing;
-
-    compatibility_level = *save_p++;
 
     gameskill = *save_p++;
     gameepisode = *save_p++;
     gamemap = *save_p++;
-
-    for (i = 0; i < MAXPLAYERS; ++i) {
-        playeringame[i] = *save_p++;
-    }
-
-    save_p += 28; //28 = MIN_MAXPLAYERS - MAXPLAYERS in g_game.c
-
-    idmusnum = *save_p++;
-    if (idmusnum == 255)
-        idmusnum = -1;
-
-    save_p += (G_ReadOptions(save_p) - save_p);
 
     int saved_display = displayplayer;
     G_InitNew(gameskill, gameepisode, gamemap, 0);
     displayplayer = saved_display;
     wipegamestate = gamestate;
 
-    memcpy(&leveltime, save_p, sizeof leveltime);
-    save_p += sizeof leveltime;
-
-    memcpy(&totalleveltimes, save_p, sizeof totalleveltimes);
-    save_p += sizeof totalleveltimes;
-
+    memcpy(&leveltime, save_p, sizeof(leveltime)); save_p += sizeof(leveltime);
+    memcpy(&totalleveltimes, save_p, sizeof(totalleveltimes)); save_p += sizeof(totalleveltimes);
     basetic = gametic - *save_p++;
 
-    P_MapStart();
-    P_UnArchivePlayers();
-    P_UnArchiveWorld();
-    //P_UnarchiveThinkersAndSpecials();
-    P_UnArchiveRNG();
-    P_UnArchiveMap();
-    P_MapEnd();
+    // Restore DSDA-Doom's map state from the memory buffer
+    dsda_UnArchiveAll();
 
-    R_SmoothPlaying_Reset(NULL);
+    if (*save_p != 0xe6) {
+        save_p = savebuffer = NULL;
+        return 1;
+    }
 
-    if (musinfo.current_item != -1)
-        S_ChangeMusInfoMusic(musinfo.current_item, true);
-
-    RecalculateDrawnSubsectors();
-
-    if (*save_p != 0xe6)
-        I_Error("x_loadSavepoint: Bad savepoint on map %i", map);
-
-    if (setsizeneeded)
-        R_ExecuteSetViewSize();
-
-    //R_FillBackScreen();
-
-    save_p = NULL;
-
+    G_AfterLoad();
+    save_p = savebuffer = NULL;
     return 0;
 }
 
@@ -952,6 +888,16 @@ extern void F_Ticker(void);
 extern int demoplayback;
 
 void x_Ticker(void) {
+    extern int g_MaxInterceptCount;
+    extern int g_InterceptedThingsCount;
+    g_MaxInterceptCount = 0;
+    g_InterceptedThingsCount = 0;
+
+    extern int g_MaxInterceptX;
+    extern int g_MaxInterceptY;
+    g_MaxInterceptX = 0;
+    g_MaxInterceptY = 0;
+
     if (gameaction != ga_nothing) {
         gameaction_t action = gameaction;
         gameaction = ga_nothing;
@@ -1098,4 +1044,27 @@ int x_GetNextEnemy(double* x, double* y, double* radius, double* angle_rad) {
         }
     }
     return 0;
+}
+
+
+extern int g_MaxInterceptCount;
+extern int g_InterceptedThingsCount;
+extern void* g_InterceptedThings[256];
+
+int x_getMaxInterceptCount(void) { return g_MaxInterceptCount; }
+int x_getInterceptCount(void) { return g_InterceptedThingsCount; }
+void x_getInterceptData(int index, int* type, double* x, double* y) {
+    if (index < 0 || index >= g_InterceptedThingsCount) return;
+    mobj_t* mo = (mobj_t*)g_InterceptedThings[index];
+    *type = mo->type;
+    *x = mo->x / (double)FRACUNIT;
+    *y = mo->y / (double)FRACUNIT;
+}
+
+extern int g_MaxInterceptX;
+extern int g_MaxInterceptY;
+
+void x_getMaxInterceptCoords(double* x, double* y) {
+    *x = (double)g_MaxInterceptX / 65536.0;
+    *y = (double)g_MaxInterceptY / 65536.0;
 }

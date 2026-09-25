@@ -48,6 +48,12 @@
 
 #include "dsda/map_format.h"
 
+int g_MaxInterceptCount = 0;
+int g_InterceptedThingsCount = 0;
+int g_MaxInterceptX = 0;
+int g_MaxInterceptY = 0;
+void* g_InterceptedThings[256];
+
 //
 // P_AproxDistance
 // Gives an estimation of distance (not exact)
@@ -923,6 +929,26 @@ dboolean P_PathTraverse(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2,
             mapy += mapystep;
           }
     }
+
+  {
+      int current_count = intercept_p - intercepts;
+      if (current_count > g_MaxInterceptCount) {
+          g_MaxInterceptCount = current_count;
+          g_InterceptedThingsCount = 0;
+          
+          // Capture exact 16.16 fixed-point trace origin
+          g_MaxInterceptX = trace.x;
+          g_MaxInterceptY = trace.y;
+          
+          for (intercept_t* in = intercepts; in < intercept_p; in++) {
+              if (!in->isaline && in->d.thing) {
+                  if (g_InterceptedThingsCount < 256) {
+                      g_InterceptedThings[g_InterceptedThingsCount++] = in->d.thing;
+                  }
+              }
+          }
+      }
+  }
 
   // go through the sorted list
   return P_TraverseIntercepts(trav, FRACUNIT);
